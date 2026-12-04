@@ -1,0 +1,6 @@
+{
+  "name": "phrenology.app",
+  "description": "A self-contained design fiction artifact and on-device 468-landmark craniometric platform examining automated biometric inference, historical pseudoscience, and global AI law.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
