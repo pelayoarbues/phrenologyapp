@@ -6,17 +6,21 @@ interface NavbarProps {
 }
 
 export function Navbar({ route, onNavigate }: NavbarProps) {
-  const isAbout = route === 'about';
+  const isHome = route === 'home';
 
   return (
     <header
-      className={`sticky top-0 z-40 h-14 border-b backdrop-blur-md transition-colors duration-200 ${
-        isAbout
-          ? 'bg-[#F7F5F0]/92 border-stone-300/80 text-stone-900'
-          : 'bg-[#060911]/90 border-slate-800/80 text-slate-100'
-      }`}
+      className={`${
+        isHome
+          ? 'fixed top-0 inset-x-0 z-40 h-14 bg-gradient-to-b from-black/85 via-black/40 to-transparent border-b border-transparent'
+          : 'sticky top-0 z-40 h-14 border-b bg-black/90 border-white/[0.08] backdrop-blur-md'
+      } text-neutral-100`}
     >
-      <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4 sm:gap-8">
+      <div
+        className={`${
+          isHome ? 'max-w-[1400px] px-5 sm:px-10 lg:px-14' : 'max-w-6xl px-4 sm:px-6'
+        } mx-auto h-full flex items-center justify-between gap-4 sm:gap-8`}
+      >
         {/* Zone 1: Single-line Brand Wordmark */}
         <a
           href="#/"
@@ -24,7 +28,7 @@ export function Navbar({ route, onNavigate }: NavbarProps) {
             e.preventDefault();
             onNavigate('home');
           }}
-          className="text-base sm:text-lg font-bold tracking-tight whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cyan-400"
+          className="text-base sm:text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
         >
           phrenology.app
         </a>
@@ -51,14 +55,10 @@ export function Navbar({ route, onNavigate }: NavbarProps) {
                   onNavigate(item.id);
                 }}
                 aria-current={active ? 'page' : undefined}
-                className={`py-1 whitespace-nowrap shrink-0 border-b-2 transition-colors ${
+                className={`py-1 whitespace-nowrap shrink-0 border-b-2 transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white ${
                   active
-                    ? isAbout
-                      ? 'border-stone-900 text-stone-950'
-                      : 'border-cyan-400 text-white'
-                    : isAbout
-                      ? 'border-transparent text-stone-600 hover:text-stone-950'
-                      : 'border-transparent text-slate-400 hover:text-white'
+                    ? 'border-white text-white'
+                    : 'border-transparent text-neutral-400 hover:text-white'
                 }`}
               >
                 {item.label}
@@ -74,11 +74,7 @@ export function Navbar({ route, onNavigate }: NavbarProps) {
             e.preventDefault();
             onNavigate('scan');
           }}
-          className={`hidden sm:inline-flex items-center justify-center px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
-            isAbout
-              ? 'bg-stone-900 text-stone-50 hover:bg-stone-800'
-              : 'bg-cyan-400 text-slate-950 hover:bg-cyan-300'
-          }`}
+          className="hidden sm:inline-flex items-center justify-center px-4 py-1.5 text-xs font-semibold rounded-lg bg-white text-black hover:bg-neutral-200 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         >
           Try Scanner
         </a>

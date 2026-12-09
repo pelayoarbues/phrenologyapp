@@ -1,260 +1,577 @@
-import { motion } from 'motion/react';
-import { ArrowRight } from 'lucide-react';
-import { HeroEngravingGraphic } from '../components/HeroEngravingGraphic';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowDown, ArrowRight } from 'lucide-react';
+import { ScrollStageSpecCards } from '../components/ScrollStageSpecCards';
+import { SkullOrbitalOverlay } from '../components/SkullOrbitalOverlay';
+import { SkullRefractionWordmark } from '../components/SkullRefractionWordmark';
+import { HOME_SCROLL_STAGES } from '../data/homeScrollStages';
+import {
+  computeChapterTargetScrollY,
+  computeScrollStageMetrics,
+  computeTrackProgress,
+} from '../engine/scrollChoreography';
 import type { AppRoute } from '../types/phrenology';
 
 interface HomePageProps {
   onNavigate: (next: AppRoute) => void;
 }
 
+const STAGE_COUNT = HOME_SCROLL_STAGES.length;
+const DESKTOP_ARTWORK_SCALE_CLASS = 'lg:scale-[1.03]';
+
 export function HomePage({ onNavigate }: HomePageProps) {
+  const trackRef = useRef<HTMLElement | null>(null);
+  const targetProgressRef = useRef(0);
+  const currentProgressRef = useRef(0);
+  const rafIdRef = useRef<number | null>(null);
+  const pointerRafRef = useRef<number | null>(null);
+  const pendingPointerRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+
+  const [displayProgress, setDisplayProgress] = useState(0);
+  const [pointerOffset, setPointerOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [reducedMotion, setReducedMotion] = useState(false);
+  const [failedImages, setFailedImages] = useState<Record<number, boolean>>({});
+
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sync = () => setReducedMotion(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+
+  const measureRawProgress = useCallback(() => {
+    const el = trackRef.current;
+    if (!el) return 0;
+    const rect = el.getBoundingClientRect();
+    const trackTop = window.scrollY + rect.top;
+    const stickyHeight = Math.max(320, window.innerHeight);
+    return computeTrackProgress(window.scrollY, trackTop, el.offsetHeight, stickyHeight);
+  }, []);
+
+  const startSmoothingLoop = useCallback(
+    (instant = false) => {
+      if (instant || reducedMotion) {
+        if (rafIdRef.current !== null) {
+          cancelAnimationFrame(rafIdRef.current);
+          rafIdRef.current = null;
+        }
+        currentProgressRef.current = targetProgressRef.current;
+        setDisplayProgress(targetProgressRef.current);
+        return;
+      }
+
+      if (rafIdRef.current !== null) return;
+
+      const tick = () => {
+        const target = targetProgressRef.current;
+        const current = currentProgressRef.current;
+        const diff = target - current;
+
+        if (Math.abs(diff) < 0.00035) {
+          currentProgressRef.current = target;
+          setDisplayProgress(target);
+          rafIdRef.current = null;
+          return;
+        }
+
+        const next = current + diff * 0.22;
+        currentProgressRef.current = next;
+        setDisplayProgress(next);
+        rafIdRef.current = requestAnimationFrame(tick);
+      };
+
+      rafIdRef.current = requestAnimationFrame(tick);
+    },
+    [reducedMotion]
+  );
+
+  useEffect(() => {
+    const handleScrollOrResize = () => {
+      targetProgressRef.current = measureRawProgress();
+      startSmoothingLoop(false);
+    };
+
+    targetProgressRef.current = measureRawProgress();
+    startSmoothingLoop(true);
+
+    window.addEventListener('scroll', handleScrollOrResize, { passive: true });
+    window.addEventListener('resize', handleScrollOrResize, { passive: true });
+
+    return () => {
+      window.removeEventListener('scroll', handleScrollOrResize);
+      window.removeEventListener('resize', handleScrollOrResize);
+      if (rafIdRef.current !== null) {
+        cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
+      if (pointerRafRef.current !== null) {
+        cancelAnimationFrame(pointerRafRef.current);
+        pointerRafRef.current = null;
+      }
+    };
+  }, [measureRawProgress, startSmoothingLoop]);
+
+  const handleStagePointerMove = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (reducedMotion || window.innerWidth < 1024) return;
+      const nx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
+      const ny = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
+      pendingPointerRef.current = { x: nx, y: ny };
+      if (pointerRafRef.current === null) {
+        pointerRafRef.current = requestAnimationFrame(() => {
+          pointerRafRef.current = null;
+          setPointerOffset(pendingPointerRef.current);
+        });
+      }
+    },
+    [reducedMotion]
+  );
+
+  const handleStagePointerLeave = useCallback(() => {
+    if (reducedMotion) return;
+    pendingPointerRef.current = { x: 0, y: 0 };
+    setPointerOffset({ x: 0, y: 0 });
+  }, [reducedMotion]);
+
+  const metrics = useMemo(
+    () => computeScrollStageMetrics(displayProgress, STAGE_COUNT, reducedMotion),
+    [displayProgress, reducedMotion]
+  );
+
+  const orbitalGroups = useMemo(
+    () =>
+      HOME_SCROLL_STAGES.map((stage) => ({
+        stageNumber: stage.number,
+        nodes: stage.orbitalNodes,
+      })),
+    []
+  );
+
+  const jumpToChapter = useCallback(
+    (chapterIndex: number) => {
+      const el = trackRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const trackTop = window.scrollY + rect.top;
+      const stickyHeight = Math.max(320, window.innerHeight);
+      const targetY = computeChapterTargetScrollY(
+        chapterIndex,
+        STAGE_COUNT,
+        trackTop,
+        el.offsetHeight,
+        stickyHeight
+      );
+      window.scrollTo({
+        top: targetY,
+        behavior: reducedMotion ? 'auto' : 'smooth',
+      });
+    },
+    [reducedMotion]
+  );
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.key === 'ArrowDown' || e.key === 'PageDown') {
+        if (metrics.activeIndex < STAGE_COUNT - 1) {
+          e.preventDefault();
+          jumpToChapter(metrics.activeIndex + 1);
+        }
+      } else if (e.key === 'ArrowUp' || e.key === 'PageUp') {
+        if (metrics.activeIndex > 0) {
+          e.preventDefault();
+          jumpToChapter(metrics.activeIndex - 1);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [jumpToChapter, metrics.activeIndex]);
+
+  const activeStage = HOME_SCROLL_STAGES[metrics.activeIndex];
+  const skullParallaxX = reducedMotion ? 0 : pointerOffset.x * -6;
+  const skullParallaxY = reducedMotion ? 0 : pointerOffset.y * -4;
+
   return (
-    <div className="bg-[#060911] text-slate-100">
-      {/* Section 1: Futuristic Deadpan Silicon Valley Hero */}
-      <section className="relative overflow-hidden border-b border-slate-800/80">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-12 pb-16 lg:pt-20 lg:pb-24">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-              className="lg:col-span-6 space-y-6"
-            >
-              <div className="text-xs font-mono-tabular text-cyan-300 tracking-wide">
-                Privacy-First · State-of-the-Art Technology · Zero-Knowledge Edge AI
-              </div>
+    <div className="bg-black text-neutral-100">
+      {/* Top Viewport Edge 2px Monochrome White Scroll Progress Bar */}
+      <div
+        aria-hidden="true"
+        className="fixed top-0 inset-x-0 h-[2px] bg-white/[0.08] z-50 pointer-events-none"
+      >
+        <div
+          style={{
+            transform: `scaleX(${Math.max(0.015, metrics.progress)})`,
+          }}
+          className="h-full w-full bg-white origin-left will-change-transform"
+        />
+      </div>
 
-              <h1 className="text-4xl sm:text-5xl lg:text-[3.6rem] font-bold tracking-tight leading-[1.06] text-white balance-text">
-                End information asymmetry.
-              </h1>
+      {/* Tall Scroll Choreography Track (6 full-viewport chapters) */}
+      <section
+        ref={trackRef}
+        aria-label="phrenology.app scroll product showcase"
+        data-active-chapter={activeStage.number}
+        className="relative h-[560vh] bg-black"
+      >
+        {/* Pinned Full-Bleed 100dvh Sculptural Stage */}
+        <div
+          onPointerMove={handleStagePointerMove}
+          onPointerLeave={handleStagePointerLeave}
+          className="sticky top-0 h-dvh w-full overflow-hidden select-none bg-black"
+        >
+          {/* Layer 1: Monumental Centered Matte-Black Nano Banana 3 Skull Sequence */}
+          <div className="absolute inset-0 flex items-start lg:items-center justify-center pt-14 sm:pt-16 lg:pt-0 pointer-events-none">
+            <div className="relative w-full max-w-[1220px] h-[46%] sm:h-[53%] lg:h-[88%] flex items-center justify-center">
+              {HOME_SCROLL_STAGES.map((stage, idx) => {
+                const layer = metrics.layers[idx];
+                const isVisible = layer.imageOpacity > 0.002;
+                const hasFailed = Boolean(failedImages[idx]);
 
-              <p className="text-base sm:text-lg text-slate-300 leading-relaxed max-w-xl tracking-[0.005em]">
-                Powered by state-of-the-art spatial computer vision and a privacy-first on-device architecture, sub-millimeter cranial AI decodes executive talent, romantic compatibility, and childhood potential from a single photograph.
-              </p>
+                return (
+                  <div
+                    key={stage.number}
+                    style={{
+                      opacity: layer.imageOpacity,
+                      zIndex: layer.imageZIndex,
+                      transform: `translate3d(${skullParallaxX}px, ${
+                        layer.imageTranslateY + skullParallaxY
+                      }px, 0) scale(${layer.imageScale})`,
+                    }}
+                    className="absolute inset-0 flex items-center justify-center will-change-transform"
+                    aria-hidden={!isVisible}
+                  >
+                    <div
+                      className={`relative w-full h-full flex items-center justify-center ${DESKTOP_ARTWORK_SCALE_CLASS}`}
+                    >
+                      {!hasFailed ? (
+                        <>
+                          <img
+                            src={stage.imageSrc}
+                            alt={stage.imageAlt}
+                            referrerPolicy="no-referrer"
+                            loading={idx <= 1 ? 'eager' : 'lazy'}
+                            decoding="async"
+                            onError={() =>
+                              setFailedImages((prev) => ({
+                                ...prev,
+                                [idx]: true,
+                              }))
+                            }
+                            className="w-full h-full object-contain object-center"
+                          />
+                          {idx === 0 && (
+                            <SkullRefractionWordmark
+                              skullImageSrc={stage.imageSrc}
+                              opacity={layer.textOpacity}
+                              pointerOffset={pointerOffset}
+                              reducedMotion={reducedMotion}
+                            />
+                          )}
+                        </>
+                      ) : (
+                        <div className="w-72 h-72 rounded-full border border-white/25 bg-[#0A0A0A] flex flex-col items-center justify-center text-center p-6">
+                          <div className="font-mono-tabular text-xs text-neutral-300">
+                            STAGE {stage.number}
+                          </div>
+                          <div className="text-sm font-semibold text-white mt-1">
+                            {stage.navTitle}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
 
-              <div className="pt-2 flex flex-wrap items-center gap-5">
-                <a
-                  href="#/scan"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    onNavigate('scan');
+              {/* Seamless Pitch-Black Studio Edge Feathering Scrims */}
+              <div
+                aria-hidden="true"
+                className="absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black to-transparent z-10"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black to-transparent z-10"
+              />
+              <div
+                aria-hidden="true"
+                className="hidden lg:block absolute inset-y-0 left-0 w-32 bg-gradient-to-r from-black to-transparent z-10"
+              />
+              <div
+                aria-hidden="true"
+                className="hidden lg:block absolute inset-y-0 right-0 w-32 bg-gradient-to-l from-black to-transparent z-10"
+              />
+            </div>
+          </div>
+
+          {/* Layer 1.5: Revolving Orbital Rings + Floating Spatial Callout Annotations Around the Skull */}
+          <SkullOrbitalOverlay
+            groups={orbitalGroups}
+            layers={metrics.layers}
+            progress={metrics.progress}
+            pointerOffset={pointerOffset}
+            reducedMotion={reducedMotion}
+          />
+
+          {/* Measured Readability Scrims for Mobile Bottom & Desktop Outer Columns */}
+          <div
+            aria-hidden="true"
+            className="lg:hidden absolute inset-x-0 bottom-0 h-[54%] bg-gradient-to-t from-black via-black/95 to-transparent z-10 pointer-events-none"
+          />
+          {metrics.activeIndex > 0 && (
+            <>
+              <div
+                aria-hidden="true"
+                className="hidden lg:block absolute inset-y-0 left-0 w-[30%] bg-gradient-to-r from-black/90 via-black/45 to-transparent z-10 pointer-events-none"
+              />
+              <div
+                aria-hidden="true"
+                className="hidden lg:block absolute inset-y-0 right-0 w-[30%] bg-gradient-to-l from-black/92 via-black/50 to-transparent z-10 pointer-events-none"
+              />
+            </>
+          )}
+
+          {/* Layer 2: Choreographed Floating Editorial Overlays (01 – 06) */}
+          <div className="relative z-20 max-w-[1400px] mx-auto h-full px-5 sm:px-10 lg:px-14">
+            {HOME_SCROLL_STAGES.map((stage, idx) => {
+              const layer = metrics.layers[idx];
+              const HeadingTag = idx === 0 ? 'h1' : 'h2';
+
+              return (
+                <article
+                  key={stage.number}
+                  aria-hidden={!layer.isInteractive}
+                  style={{
+                    opacity: layer.textOpacity,
+                    transform: `translate3d(0, ${layer.textTranslateY}px, 0)`,
+                    pointerEvents: layer.isInteractive ? 'auto' : 'none',
                   }}
-                  className="inline-flex items-center gap-2 px-6 py-3.5 text-sm font-semibold text-slate-950 bg-cyan-400 rounded-lg hover:bg-cyan-300 transition-colors whitespace-nowrap shrink-0"
+                  className="absolute left-5 right-14 sm:left-10 sm:right-16 lg:inset-x-14 inset-y-0 select-text will-change-transform"
                 >
-                  <span>Launch Scanner</span>
-                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                </a>
+                  {/* Variant A: Stage 01 Hero Split (Upper-Left Subtitle + Central Skull-Warped phrenology.app + Lower-Right Pitch & Primary CTA) */}
+                  {stage.layout === 'hero-split' && (
+                    <div className="h-full flex flex-col justify-end pb-16 sm:pb-20 lg:pb-0 lg:block">
+                      <div className="lg:absolute lg:top-[11.5%] lg:left-0 lg:max-w-[430px] space-y-2.5">
+                        <div className="text-[11px] sm:text-xs font-mono-tabular text-neutral-400 tracking-wide">
+                          {stage.kicker}
+                        </div>
+                        <HeadingTag className="text-2xl sm:text-3xl xl:text-[2.05rem] font-bold tracking-tight leading-[1.08] text-white">
+                          <span className="sr-only">phrenology.app — </span>
+                          {stage.headlineLines.map((line) => (
+                            <span key={line} className="block">
+                              {line}
+                            </span>
+                          ))}
+                        </HeadingTag>
+                      </div>
 
-                <div className="text-xs text-slate-400 font-mono-tabular">
-                  40 ms Edge WASM · Sovereign Local Compute · 0 bytes uploaded
-                </div>
+                      <div className="mt-3 lg:mt-0 lg:absolute lg:bottom-10 lg:right-12 lg:max-w-[325px] space-y-3.5">
+                        <p className="text-sm sm:text-[15px] text-neutral-300 leading-relaxed">
+                          {stage.description}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-3">
+                          <a
+                            href="#/scan"
+                            tabIndex={layer.isInteractive ? 0 : -1}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              onNavigate('scan');
+                            }}
+                            className="inline-flex items-center gap-2.5 px-5 py-3 text-xs sm:text-sm font-semibold text-black bg-white rounded-lg hover:bg-neutral-200 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                          >
+                            <span>{stage.ctaLabel ?? 'Launch Scanner'}</span>
+                            <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                          </a>
+                        </div>
+                        <div className="text-[11px] font-mono-tabular text-neutral-400">
+                          {stage.telemetryLine}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Variant B: Right-Side Editorial Column (Stages 02 & 04) */}
+                  {stage.layout === 'right-editorial' && (
+                    <div className="h-full flex flex-col justify-end pb-16 sm:pb-20 lg:pb-0 lg:justify-center lg:items-end lg:pr-12">
+                      <div className="max-w-md lg:max-w-[355px] space-y-3 sm:space-y-4">
+                        <div className="text-[11px] sm:text-xs font-mono-tabular text-neutral-400 tracking-wide">
+                          {stage.kicker}
+                        </div>
+                        <HeadingTag className="text-3xl sm:text-4xl xl:text-[2.95rem] font-bold tracking-tight leading-[1.0] text-white">
+                          {stage.headlineLines.map((line) => (
+                            <span key={line} className="block">
+                              {line}
+                            </span>
+                          ))}
+                        </HeadingTag>
+                        <p className="text-sm sm:text-[15px] text-neutral-300 leading-relaxed">
+                          {stage.highlightLead && (
+                            <strong className="font-semibold text-white">
+                              {stage.highlightLead}{' '}
+                            </strong>
+                          )}
+                          {stage.description}
+                        </p>
+                        <div className="pt-2 border-t border-white/12 text-[11px] sm:text-xs font-mono-tabular text-neutral-400">
+                          {stage.telemetryLine}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Variant C: Left-Side Editorial Column (Stages 03 & 05) */}
+                  {stage.layout === 'left-editorial' && (
+                    <div className="h-full flex flex-col justify-end pb-16 sm:pb-20 lg:pb-0 lg:justify-center lg:items-start">
+                      <div className="max-w-md lg:max-w-[365px] space-y-3 sm:space-y-4">
+                        <div className="text-[11px] sm:text-xs font-mono-tabular text-neutral-400 tracking-wide">
+                          {stage.kicker}
+                        </div>
+                        <HeadingTag className="text-3xl sm:text-4xl xl:text-[2.95rem] font-bold tracking-tight leading-[1.0] text-white">
+                          {stage.headlineLines.map((line) => (
+                            <span key={line} className="block">
+                              {line}
+                            </span>
+                          ))}
+                        </HeadingTag>
+                        <p className="text-sm sm:text-[15px] text-neutral-300 leading-relaxed">
+                          {stage.highlightLead && (
+                            <strong className="font-semibold text-white">
+                              {stage.highlightLead}{' '}
+                            </strong>
+                          )}
+                          {stage.description}
+                        </p>
+                        <div className="pt-2 border-t border-white/12 text-[11px] sm:text-xs font-mono-tabular text-neutral-400">
+                          {stage.telemetryLine}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Variant D: Stage 06 Closing Showcase (Left 3 Monochrome Spec Cards + Right Closing Headline & CTA) */}
+                  {stage.layout === 'closing-specs' && (
+                    <div className="h-full flex flex-col justify-end pb-16 sm:pb-20 lg:pb-0 lg:block">
+                      <div className="hidden lg:block lg:absolute lg:top-[22%] lg:left-0">
+                        <ScrollStageSpecCards />
+                      </div>
+
+                      <div className="lg:absolute lg:top-1/2 lg:-translate-y-1/2 lg:right-12 max-w-md lg:max-w-[350px] space-y-3.5 sm:space-y-4">
+                        <div className="text-[11px] sm:text-xs font-mono-tabular text-neutral-400 tracking-wide">
+                          {stage.kicker}
+                        </div>
+                        <HeadingTag className="text-3xl sm:text-4xl xl:text-[2.85rem] font-bold tracking-tight leading-[1.02] text-white">
+                          {stage.headlineLines.map((line) => (
+                            <span key={line} className="block">
+                              {line}
+                            </span>
+                          ))}
+                        </HeadingTag>
+                        <p className="text-sm sm:text-[15px] text-neutral-300 leading-relaxed">
+                          {stage.description}
+                        </p>
+                        <div className="pt-1 flex flex-wrap items-center gap-4">
+                          <a
+                            href="#/scan"
+                            tabIndex={layer.isInteractive ? 0 : -1}
+                            onClick={(e) => {
+                              e.preventDefault();
+                              onNavigate('scan');
+                            }}
+                            className="inline-flex items-center gap-2.5 px-5 py-3 text-xs sm:text-sm font-semibold text-black bg-white rounded-lg hover:bg-neutral-200 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                          >
+                            <span>{stage.ctaLabel ?? 'Launch Scanner'}</span>
+                            <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                          </a>
+                        </div>
+                        <div className="text-[11px] font-mono-tabular text-neutral-400">
+                          {stage.telemetryLine}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+
+            {/* Bottom-Left Oversized Editorial Chapter Numeral (01 – 06) */}
+            <div className="absolute bottom-3 sm:bottom-6 lg:bottom-9 left-5 sm:left-10 lg:left-14 z-30 flex items-baseline gap-3 pointer-events-none">
+              <span
+                data-testid="active-chapter-numeral"
+                className="font-editorial text-4xl sm:text-6xl lg:text-[4.75rem] font-semibold leading-none tracking-tight text-white tabular-nums"
+              >
+                {activeStage.number}
+              </span>
+              <span className="text-[11px] sm:text-xs font-mono-tabular text-neutral-400">
+                / 06 · {activeStage.navTitle}
+              </span>
+            </div>
+
+            {/* Subtle Scroll Prompt on Chapter 01 */}
+            {metrics.progress < 0.08 && (
+              <div className="hidden lg:flex absolute bottom-9 left-1/2 -translate-x-1/2 z-30">
+                <button
+                  type="button"
+                  onClick={() => jumpToChapter(1)}
+                  className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-mono-tabular text-neutral-400 hover:text-white transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                >
+                  <span>Scroll to orbit</span>
+                  <ArrowDown className="w-3.5 h-3.5 text-white" aria-hidden="true" />
+                </button>
               </div>
-            </motion.div>
-
-            <motion.div
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.3, delay: 0.05, ease: [0.16, 1, 0.3, 1] }}
-              className="lg:col-span-6"
-            >
-              <HeroEngravingGraphic />
-            </motion.div>
+            )}
           </div>
 
-          {/* Full-width Deep-Tech Telemetry Strip below Hero Split */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-6 pt-12 mt-12 border-t border-slate-800/80">
-            <div>
-              <div className="text-xs font-mono-tabular text-slate-400">Privacy-First Compute</div>
-              <div className="text-lg font-semibold text-white mt-1">Zero-Cloud Air-Gap</div>
-              <div className="text-xs text-slate-400 mt-0.5">100% browser-resident biometrics</div>
-            </div>
-            <div>
-              <div className="text-xs font-mono-tabular text-slate-400">State-of-the-Art Mesh</div>
-              <div className="text-lg font-semibold text-cyan-300 font-mono-tabular mt-1">
-                468 3D Vectors
-              </div>
-              <div className="text-xs text-slate-400 mt-0.5">Real-time WebAssembly topology</div>
-            </div>
-            <div>
-              <div className="text-xs font-mono-tabular text-slate-400">Predictive Ontology</div>
-              <div className="text-lg font-semibold text-white font-mono-tabular mt-1">
-                37 Cortical Organs
-              </div>
-              <div className="text-xs text-slate-400 mt-0.5">Deterministic trait vectorization</div>
-            </div>
-            <div>
-              <div className="text-xs font-mono-tabular text-slate-400">Decision Velocity</div>
-              <div className="text-lg font-semibold text-white font-mono-tabular mt-1">
-                &lt; 40 ms Latency
-              </div>
-              <div className="text-xs text-slate-400 mt-0.5">Hyper-scalable human-capital alpha</div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Section 2: Three Verticals (Asymmetric Bento Grid) */}
-      <section className="bg-[#080C17] border-b border-slate-800/80">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-16 lg:py-24">
-          <div className="max-w-2xl mb-12 space-y-2">
-            <div className="text-xs font-mono-tabular text-cyan-300">
-              Hyper-Personalized Predictive Intelligence
-            </div>
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white balance-text">
-              One cranial topology. Three zero-trust decisions.
-            </h2>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
-            {/* Vertical 1: Human Resources (Span 5) */}
-            <div className="md:col-span-5 p-6 sm:p-8 bg-[#0C1220] border border-slate-800/90 rounded-xl flex flex-col justify-between">
-              <div className="space-y-3">
-                <div className="text-xs font-mono-tabular text-cyan-300">
-                  01 · Autonomous Talent Intelligence
-                </div>
-                <h3 className="text-xl font-bold tracking-tight text-white">
-                  Human Resources
-                </h3>
-                <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-                  <strong className="font-semibold text-white">Hire in 40 milliseconds.</strong>{' '}
-                  Screen applicants for grit, compliance, and executive causality without resumes or subjective interviews.
-                </p>
-              </div>
-              <div className="pt-6 mt-6 border-t border-slate-800/80 flex items-center justify-between text-xs font-mono-tabular text-slate-400">
-                <span>Frontal Organ XXXV</span>
-                <span>Bias-Free L3–L8 Alpha</span>
-              </div>
-            </div>
-
-            {/* Vertical 2: Finding Loving Partners (Span 4) */}
-            <div className="md:col-span-4 p-6 sm:p-8 bg-[#0C1220] border border-slate-800/90 rounded-xl flex flex-col justify-between">
-              <div className="space-y-3">
-                <div className="text-xs font-mono-tabular text-cyan-300">
-                  02 · Algorithmic Pair-Bonding
-                </div>
-                <h3 className="text-xl font-bold tracking-tight text-white">
-                  Finding Loving Partners
-                </h3>
-                <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-                  <strong className="font-semibold text-white">Eliminate romantic mismatch.</strong>{' '}
-                  Cross-reference cranial harmony indices to verify lifelong devotion before a first coffee.
-                </p>
-              </div>
-              <div className="pt-6 mt-6 border-t border-slate-800/80 flex items-center justify-between text-xs font-mono-tabular text-slate-400">
-                <span>Coronal Organ XIII</span>
-                <span>99.4% Retention Fit</span>
-              </div>
-            </div>
-
-            {/* Vertical 3: Your Kids' Future (Span 3) */}
-            <div className="md:col-span-3 p-6 sm:p-8 bg-[#0C1220] border border-slate-800/90 rounded-xl flex flex-col justify-between">
-              <div className="space-y-3">
-                <div className="text-xs font-mono-tabular text-cyan-300">
-                  03 · Predictive Pedagogy
-                </div>
-                <h3 className="text-xl font-bold tracking-tight text-white">
-                  Your Kids’ Future
-                </h3>
-                <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-                  <strong className="font-semibold text-white">Optimize destiny early.</strong>{' '}
-                  Measure parietal aptitude by age six to lock in ideal academic tracks and career ceilings.
-                </p>
-              </div>
-              <div className="pt-6 mt-6 border-t border-slate-800/80 flex items-center justify-between text-xs font-mono-tabular text-slate-400">
-                <span>Supraorbital XXII</span>
-                <span>Decile Routing</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Section 3: State-of-the-Art & Privacy-First Architecture Pitch */}
-      <section className="bg-[#060911] border-b border-slate-800/80">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-16 lg:py-24">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
-            <div className="lg:col-span-5 space-y-4">
-              <div className="text-xs font-mono-tabular text-cyan-300 font-medium">
-                State-of-the-Art Craniometric Foundation Models
-              </div>
-              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white balance-text">
-                People narrate. Bone structure testifies.
-              </h2>
-              <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
-                Resumes, first dates, and school report cards suffer from catastrophic signaling noise. Our privacy-first, edge-native neural architecture runs state-of-the-art 3D spatial compute directly inside WebAssembly—delivering enterprise-grade destiny analytics with zero cloud exposure.
-              </p>
-            </div>
-
-            <div className="lg:col-span-7 bg-[#0C1220] border border-slate-800/90 rounded-xl divide-y divide-slate-800/80">
-              <div className="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
-                <div>
-                  <div className="text-sm font-semibold text-white">
-                    State-of-the-Art 468-Node Spatial Vision
-                  </div>
-                  <div className="text-xs sm:text-sm text-slate-400 mt-1">
-                    Next-generation sub-millimeter facial-cranial tessellation locks bizygomatic, orbital, and coronal vectors in real time.
-                  </div>
-                </div>
-                <div className="font-mono-tabular text-sm font-semibold text-cyan-300 shrink-0">
-                  0.04s / frame
-                </div>
-              </div>
-
-              <div className="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
-                <div>
-                  <div className="text-sm font-semibold text-white">
-                    Privacy-First, Zero-Knowledge Biometrics
-                  </div>
-                  <div className="text-xs sm:text-sm text-slate-400 mt-1">
-                    100% sovereign client-side execution. Portraits never leave device RAM—zero cloud uploads, zero API telemetry, air-gap compliant.
-                  </div>
-                </div>
-                <div className="font-mono-tabular text-sm font-semibold text-cyan-300 shrink-0">
-                  0 bytes sent
-                </div>
-              </div>
-
-              <div className="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
-                <div>
-                  <div className="text-sm font-semibold text-white">
-                    Zero-Bias Deterministic Inference
-                  </div>
-                  <div className="text-xs sm:text-sm text-slate-400 mt-1">
-                    Replaces recruiter intuition, romantic projection, and subjective grading with repeatable 37-organ craniometric math.
-                  </div>
-                </div>
-                <div className="font-mono-tabular text-sm font-semibold text-cyan-300 shrink-0">
-                  ±0.01σ precision
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Section 4: Closing CTA */}
-      <section className="bg-[#080C17]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-16 lg:py-20 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
-          <div className="space-y-1.5">
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white balance-text">
-              Stop guessing. Start measuring.
-            </h2>
-            <p className="text-sm text-slate-400">
-              Deploy state-of-the-art, privacy-first craniometric inference in your browser right now.
-            </p>
-          </div>
-
-          <a
-            href="#/scan"
-            onClick={(e) => {
-              e.preventDefault();
-              onNavigate('scan');
-            }}
-            className="inline-flex items-center gap-2 px-6 py-3.5 text-sm font-semibold text-slate-950 bg-cyan-400 rounded-lg hover:bg-cyan-300 transition-colors whitespace-nowrap shrink-0"
+          {/* Right-Edge Minimalist Vertical Editorial Chapter Rail (01 – 06) */}
+          <nav
+            aria-label="Product story chapters"
+            className="absolute right-2 sm:right-5 lg:right-7 top-1/2 -translate-y-1/2 z-30 flex flex-col items-end"
           >
-            <span>Open Scanner</span>
-            <ArrowRight className="w-4 h-4" aria-hidden="true" />
-          </a>
+            {HOME_SCROLL_STAGES.map((stage, idx) => {
+              const isActive = metrics.activeIndex === idx;
+              const isPassed = metrics.chapterFloat > idx + 0.15;
+
+              return (
+                <div key={stage.number} className="flex flex-col items-end">
+                  <button
+                    type="button"
+                    onClick={() => jumpToChapter(idx)}
+                    aria-label={`Jump to chapter ${stage.number}: ${stage.navTitle}`}
+                    aria-current={isActive ? 'step' : undefined}
+                    className={`w-11 h-10 flex items-center justify-end gap-2 pr-1 rounded-md font-editorial text-sm sm:text-base tabular-nums transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
+                      isActive
+                        ? 'text-white font-semibold'
+                        : isPassed
+                          ? 'text-neutral-300 hover:text-white'
+                          : 'text-neutral-600 hover:text-neutral-300'
+                    }`}
+                  >
+                    <span>{stage.number}</span>
+                    <span
+                      aria-hidden="true"
+                      className={`block rounded-full transition-transform ${
+                        isActive
+                          ? 'w-1.5 h-1.5 bg-white scale-125'
+                          : isPassed
+                            ? 'w-1 h-1 bg-white/50'
+                            : 'w-1 h-1 bg-neutral-700'
+                      }`}
+                    />
+                  </button>
+                </div>
+              );
+            })}
+          </nav>
         </div>
       </section>
     </div>

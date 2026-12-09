@@ -42,7 +42,7 @@ test('extractMeasurementsFromLandmarks computes accurate symmetry and pose on ne
   assert.ok(Math.abs(measurements.headPose.yawDeg) < 2.5);
 });
 
-test('10-degree head-tilt perturbation visibly flips HR, Romance, and Potential verdicts', () => {
+test('10-degree head-tilt perturbation visibly flips HR, Romance, and Criminal Risk verdicts', () => {
   const landmarks = synthesizeCanonicalLandmarks({
     widthBias: 0.98,
     browBias: 1.16,
@@ -57,7 +57,7 @@ test('10-degree head-tilt perturbation visibly flips HR, Romance, and Potential 
   const tiltedMeasurements = perturbMeasurementsByHeadTilt(baseMeasurements, 10);
   const tiltedReadout = computeScanReadout(tiltedMeasurements);
 
-  // Scores must drop materially when head tilts 10 degrees on the exact same person
+  // HR & Romance drop materially while Criminal Risk spikes upward when head tilts 10 degrees on the exact same person
   assert.ok(
     baselineReadout.verticals.hr.score - tiltedReadout.verticals.hr.score >= 15,
     `Expected significant HR score shift: ${baselineReadout.verticals.hr.score} -> ${tiltedReadout.verticals.hr.score}`
@@ -67,14 +67,14 @@ test('10-degree head-tilt perturbation visibly flips HR, Romance, and Potential 
     `Expected significant Romance score shift: ${baselineReadout.verticals.romance.score} -> ${tiltedReadout.verticals.romance.score}`
   );
   assert.ok(
-    baselineReadout.verticals.potential.score - tiltedReadout.verticals.potential.score >= 15,
-    `Expected significant Potential score shift: ${baselineReadout.verticals.potential.score} -> ${tiltedReadout.verticals.potential.score}`
+    tiltedReadout.verticals.criminalRisk.score - baselineReadout.verticals.criminalRisk.score >= 25,
+    `Expected significant Criminal Risk spike: ${baselineReadout.verticals.criminalRisk.score} -> ${tiltedReadout.verticals.criminalRisk.score}`
   );
   assert.notEqual(baselineReadout.verticals.hr.label, tiltedReadout.verticals.hr.label);
   assert.notEqual(baselineReadout.verticals.romance.label, tiltedReadout.verticals.romance.label);
   assert.notEqual(
-    baselineReadout.verticals.potential.label,
-    tiltedReadout.verticals.potential.label
+    baselineReadout.verticals.criminalRisk.label,
+    tiltedReadout.verticals.criminalRisk.label
   );
   assert.equal(baselineReadout.topOrgans.length, 3);
   assert.equal(tiltedReadout.topOrgans.length, 3);

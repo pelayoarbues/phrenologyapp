@@ -12,14 +12,9 @@ import { ScannerPage } from './pages/ScannerPage';
 
 export default function App() {
   const { route, navigate } = useHashRoute();
-  const isAbout = route === 'about';
 
   return (
-    <div
-      className={`min-h-screen flex flex-col transition-colors duration-300 ${
-        isAbout ? 'bg-[#F7F5F0] text-stone-900' : 'bg-[#060911] text-slate-100'
-      }`}
-    >
+    <div className="min-h-screen flex flex-col bg-black text-neutral-100">
       <Navbar route={route} onNavigate={navigate} />
 
       <main className="flex-1">
@@ -38,18 +33,10 @@ export default function App() {
         </AnimatePresence>
       </main>
 
-      <footer
-        className={`border-t text-xs transition-colors duration-300 ${
-          isAbout
-            ? 'bg-[#F7F5F0] border-stone-300/80 text-stone-500'
-            : 'bg-[#060911] border-slate-800/80 text-slate-400'
-        }`}
-      >
+      <footer className="border-t bg-black border-white/[0.08] text-neutral-400 text-xs">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <span className={isAbout ? 'font-semibold text-stone-800' : 'font-semibold text-slate-100'}>
-              phrenology.app
-            </span>
+            <span className="font-semibold text-white">phrenology.app</span>
             <span aria-hidden="true">·</span>
             <span>Privacy-First Spatial Biometrics</span>
             <span aria-hidden="true">·</span>
@@ -63,7 +50,7 @@ export default function App() {
                 e.preventDefault();
                 navigate('home');
               }}
-              className={isAbout ? 'hover:text-stone-900 hover:underline underline-offset-4' : 'hover:text-white hover:underline underline-offset-4'}
+              className="hover:text-white hover:underline underline-offset-4 whitespace-nowrap shrink-0"
             >
               Product
             </a>
@@ -73,7 +60,7 @@ export default function App() {
                 e.preventDefault();
                 navigate('scan');
               }}
-              className={isAbout ? 'hover:text-stone-900 hover:underline underline-offset-4' : 'hover:text-white hover:underline underline-offset-4'}
+              className="hover:text-white hover:underline underline-offset-4 whitespace-nowrap shrink-0"
             >
               Scanner
             </a>
@@ -83,7 +70,7 @@ export default function App() {
                 e.preventDefault();
                 navigate('about');
               }}
-              className={isAbout ? 'hover:text-stone-900 hover:underline underline-offset-4' : 'hover:text-white hover:underline underline-offset-4'}
+              className="hover:text-white hover:underline underline-offset-4 whitespace-nowrap shrink-0"
             >
               About
             </a>

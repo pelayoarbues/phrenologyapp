@@ -61,9 +61,14 @@ export function CraniometricCanvas({
       canvas.height = size;
       ctx.clearRect(0, 0, size, size);
 
-      // Deep space lab base
-      ctx.fillStyle = '#070B14';
+      // Pure pitch-black studio base matching Product page
+      ctx.fillStyle = '#050505';
       ctx.fillRect(0, 0, size, size);
+
+      let drawW = size;
+      let drawH = size;
+      let offsetX = 0;
+      let offsetY = 0;
 
       if (img) {
         ctx.save();
@@ -75,10 +80,6 @@ export function CraniometricCanvas({
         }
 
         const imgAspect = img.naturalWidth / Math.max(1, img.naturalHeight);
-        let drawW = size;
-        let drawH = size;
-        let offsetX = 0;
-        let offsetY = 0;
         if (imgAspect > 1) {
           drawW = size * imgAspect;
           offsetX = -(drawW - size) * 0.5;
@@ -89,41 +90,37 @@ export function CraniometricCanvas({
         ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
         ctx.restore();
 
-        // Subtle futuristic optical vignette
+        // Subtle monochrome vignette
         const vignette = ctx.createRadialGradient(
           size * 0.5,
           size * 0.48,
-          size * 0.24,
+          size * 0.26,
           size * 0.5,
           size * 0.5,
-          size * 0.65
+          size * 0.66
         );
-        vignette.addColorStop(0, 'rgba(6, 9, 17, 0)');
-        vignette.addColorStop(1, 'rgba(6, 9, 17, 0.42)');
+        vignette.addColorStop(0, 'rgba(0, 0, 0, 0)');
+        vignette.addColorStop(1, 'rgba(0, 0, 0, 0.55)');
         ctx.fillStyle = vignette;
         ctx.fillRect(0, 0, size, size);
       }
 
-      // Corner HUD Reticle Brackets
+      // Corner Monochrome Optical Reticle Brackets
       ctx.save();
-      ctx.strokeStyle = simulatedTilt ? 'rgba(245, 158, 11, 0.7)' : 'rgba(34, 211, 238, 0.65)';
-      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = simulatedTilt ? 'rgba(245, 238, 220, 0.85)' : 'rgba(255, 255, 255, 0.6)';
+      ctx.lineWidth = 1.5;
       const pad = 16;
       const arm = 18;
-      // Top-left
       ctx.beginPath();
       ctx.moveTo(pad, pad + arm);
       ctx.lineTo(pad, pad);
       ctx.lineTo(pad + arm, pad);
-      // Top-right
       ctx.moveTo(size - pad - arm, pad);
       ctx.lineTo(size - pad, pad);
       ctx.lineTo(size - pad, pad + arm);
-      // Bottom-left (above bar)
       ctx.moveTo(pad, size - 52 - arm);
       ctx.lineTo(pad, size - 52);
       ctx.lineTo(pad + arm, size - 52);
-      // Bottom-right (above bar)
       ctx.moveTo(size - pad - arm, size - 52);
       ctx.lineTo(size - pad, size - 52);
       ctx.lineTo(size - pad, size - 52 - arm);
@@ -134,14 +131,20 @@ export function CraniometricCanvas({
 
       const mapPt = (idx: number) => {
         const p = transformPointForTilt(landmarks[idx], simulatedTilt);
-        return { x: p.x * size, y: p.y * size };
+        return { x: offsetX + p.x * drawW, y: offsetY + p.y * drawH };
       };
 
-      // 1. Render 468-point Landmark Mesh
+      // 1. Render 468-point Monochrome White Landmark Mesh
       if (showMesh) {
         ctx.save();
-        ctx.strokeStyle = simulatedTilt ? 'rgba(245, 158, 11, 0.8)' : 'rgba(6, 182, 212, 0.78)';
-        ctx.lineWidth = 1.25;
+        ctx.strokeStyle = simulatedTilt
+          ? 'rgba(238, 228, 204, 0.82)'
+          : 'rgba(255, 255, 255, 0.72)';
+        ctx.lineWidth = 1.2;
+
+        if (simulatedTilt) {
+          ctx.setLineDash([4, 3]);
+        }
 
         for (const chain of CONTOUR_CHAINS) {
           ctx.beginPath();
@@ -153,18 +156,21 @@ export function CraniometricCanvas({
           });
           ctx.stroke();
         }
+        ctx.setLineDash([]);
 
-        ctx.fillStyle = simulatedTilt ? 'rgba(251, 191, 36, 0.92)' : 'rgba(34, 211, 238, 0.9)';
+        ctx.fillStyle = simulatedTilt
+          ? 'rgba(245, 236, 215, 0.95)'
+          : 'rgba(255, 255, 255, 0.92)';
         for (let i = 0; i < landmarks.length; i++) {
           const { x, y } = mapPt(i);
           ctx.beginPath();
-          ctx.arc(x, y, i % 12 === 0 ? 2.15 : 1.35, 0, Math.PI * 2);
+          ctx.arc(x, y, i % 12 === 0 ? 2.15 : 1.3, 0, Math.PI * 2);
           ctx.fill();
         }
         ctx.restore();
       }
 
-      // 2. Render Anatomical Caliper Vectors
+      // 2. Render Monochrome White Caliper Vectors
       if (showCalipers) {
         ctx.save();
         const leftTemple = mapPt(234);
@@ -174,9 +180,9 @@ export function CraniometricCanvas({
         const leftBrow = mapPt(105);
         const rightBrow = mapPt(334);
 
-        const accentColor = simulatedTilt ? '#F59E0B' : '#22D3EE';
+        const accentColor = simulatedTilt ? '#EFE6CE' : '#FFFFFF';
 
-        ctx.strokeStyle = 'rgba(6, 9, 17, 0.82)';
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
         ctx.lineWidth = 3.2;
         ctx.beginPath();
         ctx.moveTo(leftTemple.x, leftTemple.y);
@@ -184,7 +190,7 @@ export function CraniometricCanvas({
         ctx.stroke();
 
         ctx.strokeStyle = accentColor;
-        ctx.lineWidth = 1.7;
+        ctx.lineWidth = 1.65;
         ctx.setLineDash([5, 3]);
         ctx.beginPath();
         ctx.moveTo(leftTemple.x, leftTemple.y);
@@ -197,23 +203,23 @@ export function CraniometricCanvas({
         ctx.stroke();
         ctx.setLineDash([]);
 
-        ctx.strokeStyle = '#38BDF8';
-        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+        ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.moveTo(leftBrow.x, leftBrow.y);
         ctx.lineTo(rightBrow.x, rightBrow.y);
         ctx.stroke();
 
         const drawBracket = (x: number, y: number, dirX: number) => {
-          ctx.strokeStyle = '#060911';
+          ctx.strokeStyle = '#050505';
           ctx.fillStyle = accentColor;
           ctx.lineWidth = 1.8;
           ctx.beginPath();
-          ctx.arc(x, y, 4.4, 0, Math.PI * 2);
+          ctx.arc(x, y, 4.2, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
 
-          ctx.strokeStyle = '#F8FAFC';
+          ctx.strokeStyle = '#FFFFFF';
           ctx.beginPath();
           ctx.moveTo(x + dirX * 10, y - 12);
           ctx.lineTo(x + dirX * 4, y - 12);
@@ -227,10 +233,10 @@ export function CraniometricCanvas({
 
         for (const anchor of [forehead, chin]) {
           ctx.fillStyle = accentColor;
-          ctx.strokeStyle = '#060911';
+          ctx.strokeStyle = '#050505';
           ctx.lineWidth = 1.8;
           ctx.beginPath();
-          ctx.arc(anchor.x, anchor.y, 4.4, 0, Math.PI * 2);
+          ctx.arc(anchor.x, anchor.y, 4.2, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
         }
@@ -239,9 +245,9 @@ export function CraniometricCanvas({
 
       // Bottom embedded geometry strip
       ctx.save();
-      ctx.fillStyle = 'rgba(6, 9, 17, 0.88)';
+      ctx.fillStyle = 'rgba(5, 5, 5, 0.92)';
       ctx.fillRect(0, size - 40, size, 40);
-      ctx.strokeStyle = 'rgba(30, 41, 59, 0.95)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(0, size - 40);
@@ -249,7 +255,7 @@ export function CraniometricCanvas({
       ctx.stroke();
 
       ctx.font = '500 12px "JetBrains Mono", monospace';
-      ctx.fillStyle = simulatedTilt ? '#FCD34D' : '#67E8F9';
+      ctx.fillStyle = simulatedTilt ? '#EFE6CE' : '#FFFFFF';
       const statusPrefix = simulatedTilt ? '▲ +10.0° TILT ACTIVE' : '● 468 NODES LOCKED';
       ctx.fillText(
         `${statusPrefix}  ·  SYM ${(measurements.facialSymmetryIndex * 100).toFixed(1)}%  ·  YAW ${measurements.headPose.yawDeg >= 0 ? '+' : ''}${measurements.headPose.yawDeg.toFixed(1)}°`,
@@ -279,7 +285,7 @@ export function CraniometricCanvas({
       ref={canvasRef}
       data-testid="craniometric-readout-canvas"
       data-simulated-tilt={simulatedTilt ? 'true' : 'false'}
-      className="w-full aspect-square rounded-xl border border-slate-800 bg-[#070B14] block object-cover cursor-crosshair"
+      className="w-full aspect-square rounded-xl border border-white/12 bg-[#050505] block object-cover cursor-crosshair"
       aria-label="Processed subject portrait with 468-point craniometric mesh and anatomical calipers"
     />
   );

@@ -53,7 +53,7 @@ export interface ScanReadout {
   verticals: {
     hr: DomainVerdict;
     romance: DomainVerdict;
-    potential: DomainVerdict;
+    criminalRisk: DomainVerdict;
   };
   topOrgans: ScoredOrgan[];
   rawSummary: {

@@ -230,13 +230,13 @@ interface OrganFormula {
 const ORGAN_FORMULAS: OrganFormula[] = [
   {
     id: 'causality',
-    number: 'XXXV',
-    name: 'Causality',
-    citation: 'Combe (1824) · Elements of Phrenology, Organ XXXV',
+    number: '01',
+    name: 'Strategic Reasoning',
+    citation: 'Upper Frontal Ratio · Executive Signal',
     diagnosisHigh:
-      'Pronounced supraorbital elevation predicts rapid systems synthesis and low tolerance for middle management.',
+      'Elevated brow-to-forehead proportion indicates fast systems thinking and independent decision-making.',
     diagnosisMid:
-      'Balanced frontal projection indicates reliable quarterly execution under structured executive oversight.',
+      'Balanced upper-face alignment suggests steady execution within structured team workflows.',
     scoreFn: (m) =>
       54 +
       (m.browElevationRatio - 0.24) * 195 +
@@ -245,13 +245,13 @@ const ORGAN_FORMULAS: OrganFormula[] = [
   },
   {
     id: 'firmness',
-    number: 'XV',
-    name: 'Firmness',
-    citation: 'Spurzheim (1825) · Phrenology, or The Doctrine of the Mind, p. 184',
+    number: '02',
+    name: 'Resilience & Grit',
+    citation: 'Mid-Face Width Index · Persistence Signal',
     diagnosisHigh:
-      'Coronal-zygomatic rigidity signals relentless founder grit, though prone to ignoring board advisories.',
+      'Strong lateral structure signals high perseverance under pressure, though resistant to micromanagement.',
     diagnosisMid:
-      'Moderate vertex tension suggests steady sprint velocity without disruptive ideological resistance.',
+      'Moderate structural width reflects dependable follow-through without rigid pushback.',
     scoreFn: (m) =>
       50 +
       (m.cephalicWidthRatio - 0.72) * 165 +
@@ -260,13 +260,13 @@ const ORGAN_FORMULAS: OrganFormula[] = [
   },
   {
     id: 'benevolence',
-    number: 'XIII',
-    name: 'Benevolence',
-    citation: 'Gall (1810) · Anatomie et physiologie du système nerveux',
+    number: '03',
+    name: 'Emotional Warmth',
+    citation: 'Bilateral Symmetry · Attachment Signal',
     diagnosisHigh:
-      'Elevated anterior arch and orbital openness indicate high domestic devotion and low post-merger churn.',
+      'Open eye-to-brow spacing and high symmetry indicate strong empathy and long-term relationship steadiness.',
     diagnosisMid:
-      'Calibrated coronal curvature reflects pragmatic warmth strictly bounded by prenuptial clarity.',
+      'Measured facial balance reflects practical warmth paired with clear personal boundaries.',
     scoreFn: (m) =>
       48 +
       (m.facialSymmetryIndex - 0.88) * 290 +
@@ -275,13 +275,13 @@ const ORGAN_FORMULAS: OrganFormula[] = [
   },
   {
     id: 'secretiveness',
-    number: 'VII',
-    name: 'Secretiveness',
-    citation: 'Combe (1824) · Elements of Phrenology, Organ VII',
+    number: '04',
+    name: 'Guarded Discretion',
+    citation: 'Oblique Pose Variance · Opacity Signal',
     diagnosisHigh:
-      'Lateral temporal foreshortening and oblique gaze axis flag elevated information-withholding propensity.',
+      'Off-axis angle and narrowed eye aperture flag guarded communication and withheld intent.',
     diagnosisMid:
-      'Contained mid-temporal breadth suggests tactical discretion during compensation negotiations.',
+      'Contained lateral profile suggests healthy discretion in sensitive negotiations.',
     scoreFn: (m) =>
       34 +
       (0.97 - m.facialSymmetryIndex) * 320 +
@@ -290,13 +290,13 @@ const ORGAN_FORMULAS: OrganFormula[] = [
   },
   {
     id: 'combativeness',
-    number: 'V',
-    name: 'Combativeness',
-    citation: 'Spurzheim (1825) · Phrenology, Organ V, p. 139',
+    number: '05',
+    name: 'Confrontation Drive',
+    citation: 'Lateral Jaw-Temple Ratio · Friction Signal',
     diagnosisHigh:
-      'Expanded bizygomatic-mastoid index signals aggressive territorial instinct and elevated supervisory friction.',
+      'Broad lateral proportions and brow tension indicate assertive territorial drive and elevated conflict risk.',
     diagnosisMid:
-      'Measured post-auricular width supplies competitive sales drive without acute HR escalation.',
+      'Balanced lateral width provides competitive energy without workplace or civic friction.',
     scoreFn: (m) =>
       36 +
       (m.cephalicWidthRatio - 0.74) * 210 +
@@ -304,14 +304,29 @@ const ORGAN_FORMULAS: OrganFormula[] = [
       m.expressionCues.browDown * 42,
   },
   {
-    id: 'ideality',
-    number: 'XIX',
-    name: 'Ideality',
-    citation: 'Fowler & Fowler (1842) · Illustrated Phrenology, Organ XIX',
+    id: 'destructiveness',
+    number: '06',
+    name: 'Impulse Volatility',
+    citation: 'Asymmetry & Pitch Index · Behavioral Risk Signal',
     diagnosisHigh:
-      'Wide inter-orbital crest marks uncommon aesthetic discernment and early aptitude for speculative design.',
+      'Compressed brow geometry and bilateral asymmetry flag elevated impulse-breach probability.',
     diagnosisMid:
-      'Proportional temporal flare supports tasteful product intuition within established category norms.',
+      'Stable structural alignment indicates controlled composure under high-stress conditions.',
+    scoreFn: (m) =>
+      32 +
+      (0.97 - m.facialSymmetryIndex) * 260 +
+      (m.cephalicWidthRatio - 0.75) * 185 +
+      Math.abs(m.headPose.yawDeg) * 2.3,
+  },
+  {
+    id: 'ideality',
+    number: '07',
+    name: 'Creative Vision',
+    citation: 'Inter-Pupillary Span · Aesthetic Signal',
+    diagnosisHigh:
+      'Wide inter-pupillary proportion marks strong pattern intuition and taste for long-horizon ideas.',
+    diagnosisMid:
+      'Proportional orbital spacing supports pragmatic product judgment within established norms.',
     scoreFn: (m) =>
       49 +
       (m.interPupillaryRatio - 0.38) * 230 +
@@ -321,7 +336,7 @@ const ORGAN_FORMULAS: OrganFormula[] = [
 ];
 
 /**
- * Deterministically computes Silicon Valley vertical verdicts and Top 3 historical cranial organs.
+ * Deterministically computes modern biometric vertical verdicts and top 3 structural trait signals.
  */
 export function computeScanReadout(m: CranialMeasurements): ScanReadout {
   const posePenalty = Math.abs(m.headPose.yawDeg) * 1.95 + Math.abs(m.headPose.pitchDeg) * 1.75;
@@ -343,48 +358,54 @@ export function computeScanReadout(m: CranialMeasurements): ScanReadout {
       98
     )
   );
-  const potentialScore = Math.round(
-    clamp(76 + browBonus * 0.95 + symBonus * 0.55 - widthFactor * 0.25 - posePenalty * 1.15, 25, 97)
+  const asymRisk = (0.97 - m.facialSymmetryIndex) * 260;
+  const browCompressionRisk = (0.31 - m.browElevationRatio) * 150;
+  const criminalRiskScore = Math.round(
+    clamp(
+      18 + asymRisk + browCompressionRisk + widthFactor * 0.45 + posePenalty * 1.15,
+      6,
+      96
+    )
   );
 
   const hrLabel =
     hrScore >= 82
-      ? 'Immediate Offer · L6+'
+      ? 'Immediate Offer · Leadership'
       : hrScore >= 65
-        ? 'Conditional IC Track'
-        : 'High Attrition / Governance Risk';
+        ? 'Standard IC Track'
+        : 'High Turnover Risk';
   const hrVerdict =
     hrScore >= 82
-      ? 'High frontal causality and bilateral symmetry indicate low management overhead and rapid OKR compliance.'
+      ? 'High symmetry and composed brow proportions indicate strong executive focus and low management overhead.'
       : hrScore >= 65
-        ? 'Adequate executive compliance, though cranial oblique variance requires quarterly KPI supervision.'
-        : 'Lateral asymmetry and mastoid flare flag authority resistance; bypass resume screen immediately.';
+        ? 'Dependable baseline profile suited for structured roles with regular milestone check-ins.'
+        : 'Off-axis asymmetry flags authority friction and elevated six-month attrition risk.';
 
   const romanceLabel =
     romanceScore >= 82
-      ? '99th Percentile Harmony'
+      ? '99th Percentile Match'
       : romanceScore >= 65
-        ? 'Guarded Compatibility'
-        : 'Elevated Asymmetric Friction';
+        ? 'Moderate Chemistry'
+        : 'High Friction Signal';
   const romanceVerdict =
     romanceScore >= 82
-      ? 'Coronal benevolence arch aligns with long-horizon domestic stability; safe to skip six months of dating.'
+      ? 'Balanced proportions align with emotional steadiness, high trust, and lasting domestic harmony.'
       : romanceScore >= 65
-        ? 'Moderate affective concordance; pre-screen partner zygomatic ratio before co-signing a lease.'
-        : 'Pronounced temporal secretiveness index signals withholding behavior and weekend itinerary drift.';
+        ? 'Workable baseline compatibility, though subtle tension suggests aligning expectations early.'
+        : 'Guarded upper-face geometry signals emotional distance and low long-term stability.';
 
-  const potentialLabel =
-    potentialScore >= 82
-      ? 'Accelerated Quantitative Track'
-      : potentialScore >= 65
-        ? 'Standard Guild Placement'
-        : 'Remedial Discipline Advised';
-  const potentialVerdict =
-    potentialScore >= 82
-      ? 'Supraorbital elevation places parietal ceiling in top decile; lock in STEM conservatory before age seven.'
-      : potentialScore >= 65
-        ? 'Serviceable observational brow ridge suited for operational administration rather than abstract theory.'
-        : 'Depressed frontal arc bounds theoretical ceiling; redirect tuition capital toward supervised trade drills.';
+  const criminalRiskLabel =
+    criminalRiskScore >= 60
+      ? 'Elevated Risk Flag'
+      : criminalRiskScore >= 35
+        ? 'Watchlist · Review'
+        : 'Cleared · Low Risk';
+  const criminalRiskVerdict =
+    criminalRiskScore >= 60
+      ? 'Compressed brow angle and structural asymmetry match high-volatility impulse profiles; flag for review.'
+      : criminalRiskScore >= 35
+        ? 'Subtle lateral variance crosses baseline behavioral thresholds; standard monitoring advised.'
+        : 'Balanced facial proportions and neutral alignment indicate low impulse volatility and minimal risk.';
 
   const scoredOrgans: ScoredOrgan[] = ORGAN_FORMULAS.map((formula) => {
     const raw = clamp(Math.round(formula.scoreFn(m)), 28, 98);
@@ -412,7 +433,11 @@ export function computeScanReadout(m: CranialMeasurements): ScanReadout {
     verticals: {
       hr: { score: hrScore, label: hrLabel, verdict: hrVerdict },
       romance: { score: romanceScore, label: romanceLabel, verdict: romanceVerdict },
-      potential: { score: potentialScore, label: potentialLabel, verdict: potentialVerdict },
+      criminalRisk: {
+        score: criminalRiskScore,
+        label: criminalRiskLabel,
+        verdict: criminalRiskVerdict,
+      },
     },
     topOrgans: scoredOrgans,
     rawSummary: {

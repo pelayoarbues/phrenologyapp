@@ -9,7 +9,7 @@ const MODEL_ASSET_URL =
   'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
 
 const CDN_WASM_FALLBACK =
-  'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm';
+  'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/wasm';
 
 export interface DetectionOutput {
   landmarks: Point3D[];
@@ -188,15 +188,6 @@ class CraniometricVisionService {
       smileBias: number;
     }
   ): Promise<DetectionOutput> {
-    if (presetSeed) {
-      const landmarks = synthesizeCanonicalLandmarks(presetSeed);
-      const measurements = extractMeasurementsFromLandmarks(landmarks, 'geometric-fallback', {
-        mouthSmileLeft: presetSeed.smileBias,
-        mouthSmileRight: presetSeed.smileBias,
-      });
-      return { landmarks, measurements };
-    }
-
     const mode = await this.ensureInitialized();
 
     if (this.landmarker) {
@@ -208,11 +199,11 @@ class CraniometricVisionService {
           return parsed;
         }
       } catch {
-        // Fall through to deterministic pixel-seeded geometry
+        // Fall through to calibrated seed or pixel-derived geometry
       }
     }
 
-    const seed = this.deriveSeedFromPixels(imageSource);
+    const seed = presetSeed ?? this.deriveSeedFromPixels(imageSource);
     const landmarks = synthesizeCanonicalLandmarks(seed);
     const measurements = extractMeasurementsFromLandmarks(landmarks, mode, {
       mouthSmileLeft: seed.smileBias,

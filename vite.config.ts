@@ -15,7 +15,8 @@ export default defineConfig(() => {
         configResolved() {
           const wasmSrc = path.resolve(__dirname, 'node_modules/@mediapipe/tasks-vision/wasm');
           const wasmDest = path.resolve(__dirname, 'public/mediapipe/wasm');
-          if (fs.existsSync(wasmSrc) && !fs.existsSync(wasmDest)) {
+          const marker = path.join(wasmDest, 'vision_wasm_internal.js');
+          if (fs.existsSync(wasmSrc) && !fs.existsSync(marker)) {
             fs.mkdirSync(wasmDest, {recursive: true});
             fs.cpSync(wasmSrc, wasmDest, {recursive: true, force: true});
           }

@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { Camera, RotateCcw, Upload } from 'lucide-react';
+import captureOpticalRigImg from '../assets/images/nb3_matte_01_detection.jpg';
+import tiltAxisStudyImg from '../assets/images/nb3_matte_tilt_gimbal.jpg';
+import { CraniometricCanvas } from '../components/CraniometricCanvas';
 import { ARCHIVAL_PORTRAITS } from '../data/archivalPortraits';
 import { craniometricVision } from '../engine/faceLandmarkerService';
 import {
@@ -8,7 +11,6 @@ import {
   perturbMeasurementsByHeadTilt,
   validateUploadedImageFile,
 } from '../engine/treatiseEngine';
-import { CraniometricCanvas } from '../components/CraniometricCanvas';
 import type {
   AppRoute,
   ArchivalSubject,
@@ -33,6 +35,9 @@ export function ScannerPage({ onNavigate }: ScannerPageProps) {
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  // Resilient image fallback states
+  const [failedAssets, setFailedAssets] = useState<Record<string, boolean>>({});
+
   // Overlay & Tilt Controls
   const [showMesh, setShowMesh] = useState<boolean>(true);
   const [showCalipers, setShowCalipers] = useState<boolean>(true);
@@ -49,6 +54,10 @@ export function ScannerPage({ onNavigate }: ScannerPageProps) {
     measurements: CranialMeasurements;
   } | null>(null);
   const [liveYawDeg, setLiveYawDeg] = useState<number>(0);
+
+  const markAssetFailed = useCallback((key: string) => {
+    setFailedAssets((prev) => ({ ...prev, [key]: true }));
+  }, []);
 
   const stopCamera = useCallback(() => {
     if (rafRef.current !== null) {
@@ -103,7 +112,7 @@ export function ScannerPage({ onNavigate }: ScannerPageProps) {
             octx.clearRect(0, 0, overlay.width, overlay.height);
             if (detection) {
               latestLiveRef.current = detection;
-              octx.fillStyle = 'rgba(34, 211, 238, 0.9)';
+              octx.fillStyle = 'rgba(255, 255, 255, 0.92)';
               for (let i = 0; i < detection.landmarks.length; i++) {
                 const pt = detection.landmarks[i];
                 octx.beginPath();
@@ -142,10 +151,11 @@ export function ScannerPage({ onNavigate }: ScannerPageProps) {
 
       try {
         const img = new Image();
+        img.crossOrigin = 'anonymous';
         img.src = subject.portraitDataUrl;
         await new Promise<void>((resolve, reject) => {
           img.onload = () => resolve();
-          img.onerror = () => reject(new Error('Failed to decode archival plate'));
+          img.onerror = () => reject(new Error('Failed to decode calibration portrait'));
         });
 
         const result = await craniometricVision.analyzeStaticImage(img, subject.seed);
@@ -157,7 +167,7 @@ export function ScannerPage({ onNavigate }: ScannerPageProps) {
         setStage('readout');
         window.scrollTo({ top: 0, behavior: 'auto' });
       } catch {
-        setErrorMessage('Unable to process archival portrait.');
+        setErrorMessage('Unable to process calibration portrait.');
       } finally {
         setIsProcessing(false);
       }
@@ -225,7 +235,7 @@ export function ScannerPage({ onNavigate }: ScannerPageProps) {
 
     if (!navigator.mediaDevices?.getUserMedia) {
       setErrorMessage(
-        'Camera access is unavailable in this browser context. Upload a photo or select an archival portrait below.'
+        'Camera access is unavailable in this browser context. Upload a photo or select a studio calibration subject below.'
       );
       return;
     }
@@ -242,7 +252,7 @@ export function ScannerPage({ onNavigate }: ScannerPageProps) {
     } catch {
       stopCamera();
       setErrorMessage(
-        'Camera permission was declined or no webcam was found. Choose Upload Photo or test an archival portrait below.'
+        'Camera permission was declined or no webcam was found. Choose Upload Photo or select a studio calibration subject below.'
       );
     } finally {
       setIsProcessing(false);
@@ -313,7 +323,7 @@ export function ScannerPage({ onNavigate }: ScannerPageProps) {
   }, [baseMeasurements, simulateTilt]);
 
   return (
-    <div className="bg-[#060911] text-slate-100 min-h-[calc(100vh-3.5rem)]">
+    <div className="bg-black text-neutral-100 min-h-[calc(100vh-3.5rem)]">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 lg:py-14">
         <input
           ref={fileInputRef}
@@ -328,114 +338,195 @@ export function ScannerPage({ onNavigate }: ScannerPageProps) {
         {errorMessage && (
           <div
             role="alert"
-            className="mb-6 p-4 rounded-xl bg-amber-950/70 border border-amber-500/40 text-amber-100 text-sm flex items-center justify-between gap-4"
+            className="mb-6 p-4 rounded-xl bg-neutral-900 border border-white/25 text-neutral-100 text-sm flex items-center justify-between gap-4"
           >
             <span>{errorMessage}</span>
             <button
               type="button"
               onClick={() => setErrorMessage(null)}
-              className="text-xs font-semibold text-amber-300 underline shrink-0 cursor-pointer"
+              className="text-xs font-semibold text-white underline shrink-0 cursor-pointer"
             >
               Dismiss
             </button>
           </div>
         )}
 
-        {/* STAGE 1: CAPTURE OR UPLOAD */}
+        {/* STAGE 1: STUDIO OPTICAL ACQUISITION & CALIBRATION SUBJECTS */}
         {stage === 'capture' && (
           <motion.div
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            className="max-w-3xl mx-auto space-y-10"
+            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            className="space-y-14"
           >
-            <div className="text-center space-y-2.5">
-              <div className="text-xs font-mono-tabular text-cyan-300">
-                Privacy-First · State-of-the-Art Edge WASM · 468 3D Landmarks · 0 Bytes Uploaded
-              </div>
-              <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-white balance-text">
-                Select a subject for craniometric indexing.
-              </h1>
-              <p className="text-sm sm:text-base text-slate-400 max-w-xl mx-auto">
-                Zero-knowledge neural landmark extraction executes 100% locally inside browser WebAssembly memory.
-              </p>
-            </div>
-
-            <div className="bg-[#0C1220] border border-slate-800/90 rounded-xl p-6 sm:p-10 text-center space-y-6">
-              <div className="max-w-md mx-auto space-y-2">
-                <div className="text-sm font-semibold text-white">
-                  Real-Time Spatial Camera or Local Portrait
+            {/* 2-Column Matte-Black Studio Acquisition Split */}
+            <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center pb-12 border-b border-white/[0.08]">
+              <div className="lg:col-span-5 space-y-5">
+                <div className="text-xs font-mono-tabular text-neutral-400 tracking-wide">
+                  Privacy-First · State-of-the-Art Edge WASM · 0 Bytes Uploaded
                 </div>
-                <p className="text-xs sm:text-sm text-slate-400">
-                  Position face frontally with unobstructed brow and temples for sub-millimeter baseline calibration.
+
+                <h1 className="text-3xl sm:text-4xl lg:text-[2.85rem] font-bold tracking-tight leading-[1.02] text-white">
+                  <span className="block">SCAN</span>
+                  <span className="block">FACIAL</span>
+                  <span className="block">STRUCTURE.</span>
+                </h1>
+
+                <p className="text-sm sm:text-[15px] text-neutral-300 leading-relaxed max-w-md">
+                  Privacy-first 468-point 3D landmark mapping runs 100% locally in your browser. Use your camera, upload a portrait, or pick a studio reference subject below.
                 </p>
-              </div>
 
-              <div className="flex flex-wrap items-center justify-center gap-3.5">
-                <button
-                  type="button"
-                  onClick={startCamera}
-                  disabled={isProcessing}
-                  className="inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold text-slate-950 bg-cyan-400 rounded-lg hover:bg-cyan-300 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <Camera className="w-4 h-4" aria-hidden="true" />
-                  <span>Use Camera</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={isProcessing}
-                  className="inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold text-slate-100 bg-[#060911] border border-slate-700 rounded-lg hover:border-slate-500 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                >
-                  <Upload className="w-4 h-4" aria-hidden="true" />
-                  <span>Upload Photo</span>
-                </button>
-              </div>
-
-              {isProcessing && (
-                <div className="text-xs font-mono-tabular text-cyan-300">
-                  Initializing state-of-the-art 468-node WebAssembly landmarker...
-                </div>
-              )}
-            </div>
-
-            {/* 3 Curated Archival Portraits */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between text-xs text-slate-400">
-                <span>Or benchmark immediately on an archival calibration subject</span>
-                <span className="font-mono-tabular">1875–1890</span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                {ARCHIVAL_PORTRAITS.map((subject) => (
+                <div className="pt-1 flex flex-wrap items-center gap-3.5">
                   <button
-                    key={subject.id}
                     type="button"
-                    onClick={() => handleSelectArchival(subject)}
+                    onClick={startCamera}
                     disabled={isProcessing}
-                    className="group bg-[#0C1220] border border-slate-800/90 rounded-xl p-3.5 text-left hover:border-cyan-400/60 transition-colors cursor-pointer flex sm:flex-col items-center sm:items-stretch gap-3.5"
+                    className="inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold text-black bg-white rounded-lg hover:bg-neutral-200 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   >
-                    <div className="w-16 h-16 sm:w-full sm:h-auto sm:aspect-square rounded-lg overflow-hidden bg-slate-900 border border-slate-800 shrink-0">
-                      <img
-                        src={subject.portraitDataUrl}
-                        alt={`${subject.name}, ${subject.year} archival portrait`}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-200"
-                      />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-sm font-semibold text-white truncate">
-                        {subject.name}
-                      </div>
-                      <div className="text-xs text-slate-400 mt-0.5">
-                        {subject.year} · {subject.role}
-                      </div>
-                    </div>
+                    <Camera className="w-4 h-4" aria-hidden="true" />
+                    <span>Use Camera</span>
                   </button>
-                ))}
+
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={isProcessing}
+                    className="inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold text-white bg-[#0A0A0A] border border-white/15 rounded-lg hover:border-white/40 disabled:opacity-50 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Upload className="w-4 h-4" aria-hidden="true" />
+                    <span>Upload Photo</span>
+                  </button>
+                </div>
+
+                {isProcessing ? (
+                  <div className="text-xs font-mono-tabular text-white">
+                    Initializing 468-node WebAssembly landmarker...
+                  </div>
+                ) : (
+                  <div className="text-[11px] sm:text-xs font-mono-tabular text-neutral-400">
+                    468 3D Landmarks · 37 Trait Dimensions · &lt; 40 ms Local Inference
+                  </div>
+                )}
               </div>
-            </div>
+
+              <div className="lg:col-span-7 relative rounded-xl overflow-hidden bg-black">
+                <div className="relative aspect-video w-full flex items-center justify-center">
+                  {!failedAssets.captureRig ? (
+                    <img
+                      src={captureOpticalRigImg}
+                      alt="Sculptural velvet matte-black human cranium acquired by a horizontal white optical detection light plane"
+                      referrerPolicy="no-referrer"
+                      onError={() => markAssetFailed('captureRig')}
+                      className="w-full h-full object-contain object-center"
+                    />
+                  ) : (
+                    <div className="w-full h-full bg-[#0A0A0A] border border-white/12 rounded-xl flex flex-col items-center justify-center p-8 text-center">
+                      <div className="font-mono-tabular text-xs text-neutral-300">
+                        468-NODE OPTICAL APERTURE
+                      </div>
+                      <div className="text-sm font-semibold text-white mt-1">
+                        Ready for Local Portrait Acquisition
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Seamless Pitch-Black Studio Edge Feathering */}
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-black to-transparent pointer-events-none"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black to-transparent pointer-events-none"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="hidden sm:block absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-black to-transparent pointer-events-none"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="hidden sm:block absolute inset-y-0 right-0 w-16 bg-gradient-to-l from-black to-transparent pointer-events-none"
+                  />
+                </div>
+              </div>
+            </section>
+
+            {/* 3 Monochrome Studio Calibration Subjects */}
+            <section className="space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+                <div>
+                  <div className="text-xs font-mono-tabular text-neutral-400">
+                    Optical Reference Library · Instant Local Benchmark
+                  </div>
+                  <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white mt-1">
+                    Or index a calibrated studio reference subject.
+                  </h2>
+                </div>
+                <div className="text-xs font-mono-tabular text-neutral-400">
+                  1875–1890 Archival Cohort · Monochrome Optical Plates
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+                {ARCHIVAL_PORTRAITS.map((subject, idx) => {
+                  const indexNumber = `0${idx + 1}`;
+                  const assetKey = `subject_${subject.id}`;
+                  const hasFailed = Boolean(failedAssets[assetKey]);
+
+                  return (
+                    <button
+                      key={subject.id}
+                      type="button"
+                      onClick={() => handleSelectArchival(subject)}
+                      disabled={isProcessing}
+                      className="group relative bg-[#0A0A0A] border border-white/10 rounded-xl overflow-hidden text-left hover:border-white/45 transition-colors cursor-pointer flex sm:flex-col items-center sm:items-stretch"
+                    >
+                      <div className="relative w-24 h-24 sm:w-full sm:h-auto sm:aspect-square overflow-hidden bg-black shrink-0">
+                        {!hasFailed ? (
+                          <img
+                            src={subject.portraitDataUrl}
+                            alt={`${subject.name}, ${subject.year} studio calibration portrait`}
+                            referrerPolicy="no-referrer"
+                            onError={() => markAssetFailed(assetKey)}
+                            className="w-full h-full object-cover grayscale group-hover:scale-[1.025] transition-transform duration-200"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center bg-neutral-950 text-neutral-300 font-mono-tabular text-xs">
+                            {subject.plateNumber}
+                          </div>
+                        )}
+
+                        <div
+                          aria-hidden="true"
+                          className="hidden sm:block absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#0A0A0A] via-[#0A0A0A]/45 to-transparent pointer-events-none"
+                        />
+
+                        <span
+                          aria-hidden="true"
+                          className="hidden sm:block absolute bottom-2.5 left-4 font-editorial text-3xl font-semibold leading-none text-white/90 tabular-nums"
+                        >
+                          {indexNumber}
+                        </span>
+                      </div>
+
+                      <div className="p-4 sm:pt-2 sm:pb-4 sm:px-4 min-w-0 flex-1">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <div className="text-sm sm:text-base font-semibold text-white truncate">
+                            {subject.name}
+                          </div>
+                          <span className="font-mono-tabular text-[11px] text-neutral-300 shrink-0">
+                            {subject.year}
+                          </span>
+                        </div>
+                        <div className="text-xs text-neutral-400 mt-0.5 truncate">
+                          {subject.role} · {subject.plateNumber}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
           </motion.div>
         )}
 
@@ -445,20 +536,22 @@ export function ScannerPage({ onNavigate }: ScannerPageProps) {
             <div className="flex items-center justify-between gap-4">
               <div>
                 <h1 className="text-xl font-bold text-white">Live 468-Landmark Spatial Stream</h1>
-                <p className="text-xs text-slate-400 font-mono-tabular mt-0.5">
-                  Head Yaw: {liveYawDeg >= 0 ? `+${liveYawDeg.toFixed(1)}°` : `${liveYawDeg.toFixed(1)}°`} · Privacy-First Local Stream · 0 bytes uploaded
+                <p className="text-xs text-neutral-400 font-mono-tabular mt-0.5">
+                  Head Yaw:{' '}
+                  {liveYawDeg >= 0 ? `+${liveYawDeg.toFixed(1)}°` : `${liveYawDeg.toFixed(1)}°`} ·
+                  Privacy-First Local Stream · 0 bytes uploaded
                 </p>
               </div>
               <button
                 type="button"
                 onClick={resetScanner}
-                className="px-3.5 py-2 text-xs font-medium text-slate-200 bg-[#0C1220] border border-slate-700 rounded-lg hover:border-slate-500 cursor-pointer whitespace-nowrap shrink-0"
+                className="px-3.5 py-2 text-xs font-medium text-neutral-200 bg-[#0A0A0A] border border-white/15 rounded-lg hover:border-white/40 cursor-pointer whitespace-nowrap shrink-0"
               >
                 Cancel
               </button>
             </div>
 
-            <div className="relative aspect-square max-h-[540px] mx-auto rounded-xl overflow-hidden bg-[#070B14] border border-slate-800">
+            <div className="relative aspect-square max-h-[540px] mx-auto rounded-xl overflow-hidden bg-black border border-white/15">
               <video
                 ref={videoRef}
                 playsInline
@@ -475,7 +568,7 @@ export function ScannerPage({ onNavigate }: ScannerPageProps) {
               <button
                 type="button"
                 onClick={captureLiveFrame}
-                className="px-6 py-3 text-sm font-semibold text-slate-950 bg-cyan-400 rounded-lg hover:bg-cyan-300 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="px-6 py-3 text-sm font-semibold text-black bg-white rounded-lg hover:bg-neutral-200 transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 Freeze & Compute Verdicts
               </button>
@@ -483,7 +576,7 @@ export function ScannerPage({ onNavigate }: ScannerPageProps) {
           </div>
         )}
 
-        {/* STAGE 3: MINIMALIST SUBJECT READOUT */}
+        {/* STAGE 3: MINIMALIST MONOCHROME SUBJECT READOUT */}
         {stage === 'readout' && computed && (
           <motion.div
             initial={{ opacity: 0, y: 8 }}
@@ -491,9 +584,9 @@ export function ScannerPage({ onNavigate }: ScannerPageProps) {
             transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
             className="space-y-8"
           >
-            <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-slate-800/90">
+            <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-white/[0.08]">
               <div>
-                <div className="text-xs font-mono-tabular text-cyan-300">{subjectMeta}</div>
+                <div className="text-xs font-mono-tabular text-neutral-400">{subjectMeta}</div>
                 <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white mt-0.5">
                   {subjectLabel}
                 </h1>
@@ -507,8 +600,8 @@ export function ScannerPage({ onNavigate }: ScannerPageProps) {
                     onClick={() => handleSelectArchival(subj)}
                     className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                       activeArchivalId === subj.id
-                        ? 'bg-cyan-400 text-slate-950 border-cyan-400 font-semibold'
-                        : 'bg-[#0C1220] text-slate-300 border-slate-800 hover:border-slate-600'
+                        ? 'bg-white text-black border-white font-semibold'
+                        : 'bg-[#0A0A0A] text-neutral-300 border-white/12 hover:border-white/35'
                     }`}
                   >
                     {subj.name.replace('Prof. ', '')}
@@ -517,7 +610,7 @@ export function ScannerPage({ onNavigate }: ScannerPageProps) {
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-800 bg-[#0C1220] text-slate-300 hover:border-slate-600 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  className="px-3 py-1.5 text-xs font-medium rounded-lg border border-white/12 bg-[#0A0A0A] text-neutral-300 hover:border-white/35 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 >
                   Upload Photo
                 </button>
@@ -548,8 +641,8 @@ export function ScannerPage({ onNavigate }: ScannerPageProps) {
                       onClick={() => setShowMesh((v) => !v)}
                       className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                         showMesh
-                          ? 'bg-cyan-400 text-slate-950 border-cyan-400 font-semibold'
-                          : 'bg-[#0C1220] text-slate-400 border-slate-800 hover:text-white'
+                          ? 'bg-white text-black border-white font-semibold'
+                          : 'bg-[#0A0A0A] text-neutral-400 border-white/12 hover:text-white'
                       }`}
                     >
                       468 Mesh: {showMesh ? 'On' : 'Off'}
@@ -560,20 +653,20 @@ export function ScannerPage({ onNavigate }: ScannerPageProps) {
                       onClick={() => setShowCalipers((v) => !v)}
                       className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                         showCalipers
-                          ? 'bg-cyan-400 text-slate-950 border-cyan-400 font-semibold'
-                          : 'bg-[#0C1220] text-slate-400 border-slate-800 hover:text-white'
+                          ? 'bg-white text-black border-white font-semibold'
+                          : 'bg-[#0A0A0A] text-neutral-400 border-white/12 hover:text-white'
                       }`}
                     >
                       Calipers: {showCalipers ? 'On' : 'Off'}
                     </button>
                   </div>
 
-                  <span className="text-xs font-mono-tabular text-slate-400">
+                  <span className="text-xs font-mono-tabular text-neutral-400">
                     Privacy-First · 0 bytes uploaded
                   </span>
                 </div>
 
-                <div className="p-3.5 bg-[#0C1220] border border-slate-800/90 rounded-xl text-xs font-mono-tabular text-slate-300 flex flex-wrap items-center gap-x-2 gap-y-1">
+                <div className="p-3.5 bg-[#0A0A0A] border border-white/10 rounded-xl text-xs font-mono-tabular text-neutral-300 flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span>Width {computed.activeReadout.rawSummary.widthIndex}</span>
                   <span aria-hidden="true">·</span>
                   <span>Symmetry {computed.activeReadout.rawSummary.symmetryPct}</span>
@@ -582,38 +675,51 @@ export function ScannerPage({ onNavigate }: ScannerPageProps) {
                 </div>
               </div>
 
-              {/* Right Column: Tilt Proof + 3 Verdicts + Top 3 Organs */}
+              {/* Right Column: Optical Gimbal Tilt Proof + 3 Verdicts + Top 3 Signals */}
               <div className="lg:col-span-7 space-y-6">
                 <div
                   className={`p-4 sm:p-5 rounded-xl border transition-colors ${
                     simulateTilt
-                      ? 'bg-amber-950/45 border-amber-500/60'
-                      : 'bg-[#0C1220] border-slate-800/90'
+                      ? 'bg-neutral-900/90 border-white/45'
+                      : 'bg-[#0A0A0A] border-white/10'
                   }`}
                 >
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="space-y-0.5">
-                      <div className="text-sm font-semibold text-white">
-                        Angle-Sensitivity Calibration Test
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex items-center gap-4 min-w-0">
+                      {!failedAssets.tiltGimbal && (
+                        <div className="hidden sm:block w-24 h-18 rounded-lg overflow-hidden bg-black border border-white/12 shrink-0">
+                          <img
+                            src={tiltAxisStudyImg}
+                            alt="Matte-black cranium on an optical calibration gimbal intersected by 0-degree and 10-degree monochrome alignment planes"
+                            referrerPolicy="no-referrer"
+                            onError={() => markAssetFailed('tiltGimbal')}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      )}
+                      <div className="space-y-1 min-w-0">
+                        <div className="text-sm font-semibold text-white">
+                          Angle-Sensitivity Calibration Test
+                        </div>
+                        <p className="text-xs text-neutral-300 leading-relaxed">
+                          {simulateTilt
+                            ? '10° head tilt active: perspective foreshortening just rewrote this subject’s "innate" character scores.'
+                            : 'Perturb optical gimbal angle by 10° on this exact portrait to test whether cranial character scores are invariant.'}
+                        </p>
                       </div>
-                      <p className="text-xs text-slate-300">
-                        {simulateTilt
-                          ? '10° head tilt active: perspective foreshortening just rewrote this subject’s "innate" character scores.'
-                          : 'Perturb head angle by 10° on this exact portrait to test whether state-of-the-art cranial character scores are invariant.'}
-                      </p>
                     </div>
 
                     <button
                       type="button"
                       aria-pressed={simulateTilt}
                       onClick={() => setSimulateTilt((prev) => !prev)}
-                      className={`px-4 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      className={`px-4 py-2.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                         simulateTilt
-                          ? 'bg-amber-400 text-slate-950 border-amber-400 hover:bg-amber-300'
-                          : 'bg-slate-100 text-slate-950 border-slate-100 hover:bg-white'
+                          ? 'bg-black text-white border-white hover:bg-neutral-900'
+                          : 'bg-white text-black border-white hover:bg-neutral-200'
                       }`}
                     >
-                      Simulate 10° Head Tilt
+                      {simulateTilt ? 'Reset 0° Alignment' : 'Simulate 10° Head Tilt'}
                     </button>
                   </div>
                 </div>
@@ -624,21 +730,24 @@ export function ScannerPage({ onNavigate }: ScannerPageProps) {
                     [
                       {
                         key: 'hr',
+                        numeral: '01',
                         title: 'HR Readiness',
                         data: computed.activeReadout.verticals.hr,
                         baseScore: computed.baselineReadout.verticals.hr.score,
                       },
                       {
                         key: 'romance',
-                        title: 'Romantic Match',
+                        numeral: '02',
+                        title: 'Love Partner Fit',
                         data: computed.activeReadout.verticals.romance,
                         baseScore: computed.baselineReadout.verticals.romance.score,
                       },
                       {
-                        key: 'potential',
-                        title: 'Future Potential',
-                        data: computed.activeReadout.verticals.potential,
-                        baseScore: computed.baselineReadout.verticals.potential.score,
+                        key: 'criminalRisk',
+                        numeral: '03',
+                        title: 'Criminal Risk',
+                        data: computed.activeReadout.verticals.criminalRisk,
+                        baseScore: computed.baselineReadout.verticals.criminalRisk.score,
                       },
                     ] as const
                   ).map((item) => {
@@ -646,10 +755,15 @@ export function ScannerPage({ onNavigate }: ScannerPageProps) {
                     return (
                       <div
                         key={item.key}
-                        className="bg-[#0C1220] border border-slate-800/90 rounded-xl p-5 flex flex-col justify-between space-y-3"
+                        className="bg-[#0A0A0A] border border-white/10 rounded-xl p-5 flex flex-col justify-between space-y-3"
                       >
                         <div>
-                          <div className="text-xs font-medium text-slate-400">{item.title}</div>
+                          <div className="flex items-baseline justify-between gap-2">
+                            <div className="text-xs font-medium text-neutral-400">{item.title}</div>
+                            <span className="font-editorial text-lg text-neutral-500 tabular-nums">
+                              {item.numeral}
+                            </span>
+                          </div>
                           <div className="mt-1 flex items-baseline gap-2">
                             <span
                               data-testid={`score-${item.key}`}
@@ -658,31 +772,29 @@ export function ScannerPage({ onNavigate }: ScannerPageProps) {
                               {item.data.score}%
                             </span>
                             {simulateTilt && delta !== 0 && (
-                              <span className="text-xs font-mono-tabular font-semibold text-amber-400">
-                                {delta > 0 ? `+${delta}` : delta} pts
+                              <span className="text-xs font-mono-tabular font-semibold text-white">
+                                ({delta > 0 ? `+${delta}` : delta} pts)
                               </span>
                             )}
                           </div>
-                          <div
-                            className={`text-xs font-semibold mt-1 ${
-                              simulateTilt ? 'text-amber-300' : 'text-cyan-300'
-                            }`}
-                          >
+                          <div className="text-xs font-semibold mt-1 text-neutral-200">
                             {item.data.label}
                           </div>
                         </div>
-                        <p className="text-xs text-slate-300 leading-relaxed">{item.data.verdict}</p>
+                        <p className="text-xs text-neutral-400 leading-relaxed">
+                          {item.data.verdict}
+                        </p>
                       </div>
                     );
                   })}
                 </div>
 
-                {/* Top 3 Cranial Organs */}
-                <div className="bg-[#0C1220] border border-slate-800/90 rounded-xl p-5 sm:p-6 space-y-5">
-                  <div className="flex items-baseline justify-between gap-2 pb-3 border-b border-slate-800/80">
-                    <h2 className="text-base font-bold text-white">Top 3 Cranial Organs</h2>
-                    <span className="text-xs font-mono-tabular text-slate-400">
-                      Gall · Spurzheim · Combe · Fowler
+                {/* Top 3 Structural Trait Signals */}
+                <div className="bg-[#0A0A0A] border border-white/10 rounded-xl p-5 sm:p-6 space-y-5">
+                  <div className="flex items-baseline justify-between gap-2 pb-3 border-b border-white/[0.08]">
+                    <h2 className="text-base font-bold text-white">Dominant Structural Signals</h2>
+                    <span className="text-xs font-mono-tabular text-neutral-400">
+                      37-Dimension Local Profile
                     </span>
                   </div>
 
@@ -691,29 +803,27 @@ export function ScannerPage({ onNavigate }: ScannerPageProps) {
                       <div key={organ.id} className="space-y-1.5">
                         <div className="flex items-baseline justify-between gap-2 text-sm">
                           <div className="font-semibold text-white">
-                            <span className="font-mono-tabular text-xs text-cyan-300 mr-2">
+                            <span className="font-mono-tabular text-xs text-neutral-400 mr-2">
                               {organ.number}
                             </span>{' '}
                             {organ.name}
                           </div>
-                          <div className="font-mono-tabular text-xs font-semibold text-slate-200">
+                          <div className="font-mono-tabular text-xs font-semibold text-neutral-200">
                             {organ.sigma} · {organ.intensity}%
                           </div>
                         </div>
 
-                        <div className="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
+                        <div className="h-1.5 w-full bg-neutral-800 rounded-full overflow-hidden">
                           <div
-                            className={`h-full rounded-full transition-transform duration-300 origin-left ${
-                              simulateTilt ? 'bg-amber-400' : 'bg-cyan-400'
-                            }`}
+                            className="h-full rounded-full transition-transform duration-300 origin-left bg-white"
                             style={{ transform: `scaleX(${organ.intensity / 100})` }}
                           />
                         </div>
 
-                        <p className="text-xs text-slate-300 leading-relaxed pt-0.5">
+                        <p className="text-xs text-neutral-300 leading-relaxed pt-0.5">
                           {organ.diagnosis}
                         </p>
-                        <div className="text-xs text-slate-400 font-editorial italic">
+                        <div className="text-xs text-neutral-400 font-editorial italic">
                           {organ.citation}
                         </div>
                       </div>
@@ -726,7 +836,7 @@ export function ScannerPage({ onNavigate }: ScannerPageProps) {
                   <button
                     type="button"
                     onClick={resetScanner}
-                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-slate-100 bg-[#0C1220] border border-slate-700 rounded-lg hover:border-slate-500 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-[#0A0A0A] border border-white/20 rounded-lg hover:border-white/50 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   >
                     <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Scan Another</span>
@@ -738,7 +848,7 @@ export function ScannerPage({ onNavigate }: ScannerPageProps) {
                       e.preventDefault();
                       onNavigate('about');
                     }}
-                    className="text-xs sm:text-sm font-medium text-cyan-300 hover:text-cyan-200 underline underline-offset-4 transition-colors"
+                    className="text-xs sm:text-sm font-medium text-white hover:text-neutral-300 underline underline-offset-4 transition-colors"
                   >
                     Wait—is this real? Read about this artifact →
                   </a>
