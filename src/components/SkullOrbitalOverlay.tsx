@@ -10,6 +10,7 @@ interface SkullOrbitalOverlayProps {
   groups: StageOrbitalGroup[];
   layers: LayerVisualState[];
   progress: number;
+  ringsOpacity: number;
   pointerOffset: { x: number; y: number };
   reducedMotion: boolean;
 }
@@ -22,6 +23,7 @@ export function SkullOrbitalOverlay({
   groups,
   layers,
   progress,
+  ringsOpacity,
   pointerOffset,
   reducedMotion,
 }: SkullOrbitalOverlayProps) {
@@ -40,6 +42,7 @@ export function SkullOrbitalOverlay({
       {/* Layer A: Subtle Revolving Monochrome Orbital Rings Framing the Central Skull */}
       <div
         style={{
+          opacity: ringsOpacity,
           transform: `translate3d(${ringParallaxX}px, ${ringParallaxY}px, 0)`,
         }}
         className="absolute inset-0 flex items-center justify-center will-change-transform"

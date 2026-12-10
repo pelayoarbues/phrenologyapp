@@ -148,6 +148,92 @@ export function computeTrackProgress(
   return clamp01((scrollY - trackTop) / scrollableDistance);
 }
 
+export interface PreludeTransitionState {
+  /** Opacity of Stage 01 skull during the 00 -> 01 reveal (0 at prelude, 1 at Stage 01) */
+  skullRevealOpacity: number;
+  /** Subtle scale of Stage 01 skull during 00 -> 01 emergence (0.94 -> 1.0) */
+  skullRevealScale: number;
+  /** Subtle vertical rise (px) of Stage 01 skull during 00 -> 01 emergence (18 -> 0) */
+  skullRevealTranslateY: number;
+  /** Continuous 0..1 interpolation from flat animated opening wordmark (0) to 3D skull-warped refraction (1) */
+  morphToSkull: number;
+  /** Continuous wordmark opacity: stays 1.0 across 00 -> 01, then dissolves 1 -> 0 into Stage 02 */
+  wordmarkOpacity: number;
+  /** Subtle wordmark scale: 1.055 at opening prelude -> 1.0 locked onto skull */
+  wordmarkScale: number;
+  /** Desktop vertical offset (px) of wordmark: -26px at prelude -> 0px on skull -> drifts up on exit */
+  wordmarkDesktopY: number;
+  /** Mobile vertical offset (px) of wordmark: +58px centered at prelude -> 0px on upper skull -> drifts up on exit */
+  wordmarkMobileY: number;
+  /** Revolving SVG orbital rings opacity: 0 on pure-black prelude -> 1 once skull arrives */
+  orbitalRingsOpacity: number;
+  /** Bottom-left 01..06 process step numeral opacity: 0 on prelude -> 1 from Stage 01 onward */
+  chapterCounterOpacity: number;
+}
+
+/**
+ * Computes continuous interpolation metrics for the opening `phrenology.app` typographic
+ * prelude (`chapterFloat = 0`), its seamless 3D morph onto the emerging matte-black skull
+ * (`chapterFloat: 0 -> 1`), and its clean handoff into process stages `02`–`06` (`chapterFloat > 1`).
+ */
+export function computePreludeTransitionState(
+  chapterFloat: number,
+  reducedMotion = false
+): PreludeTransitionState {
+  const cf = Math.max(0, Number.isFinite(chapterFloat) ? chapterFloat : 0);
+
+  if (reducedMotion) {
+    const onOrPastSkull = cf >= 0.5;
+    const beforeStageTwo = cf < 1.5;
+    return {
+      skullRevealOpacity: onOrPastSkull ? 1 : 0,
+      skullRevealScale: 1,
+      skullRevealTranslateY: 0,
+      morphToSkull: onOrPastSkull ? 1 : 0,
+      wordmarkOpacity: beforeStageTwo ? 1 : 0,
+      wordmarkScale: 1,
+      wordmarkDesktopY: 0,
+      wordmarkMobileY: 0,
+      orbitalRingsOpacity: onOrPastSkull ? 1 : 0,
+      chapterCounterOpacity: onOrPastSkull ? 1 : 0,
+    };
+  }
+
+  const skullRevealOpacity = cf >= 1 ? 1 : smoothstep(0.1, 0.88, cf);
+  const skullRevealScale = 0.94 + 0.06 * skullRevealOpacity;
+  const skullRevealTranslateY = (1 - skullRevealOpacity) * 18;
+
+  const morphToSkull = cf >= 1 ? 1 : smoothstep(0.12, 0.88, cf);
+
+  let wordmarkOpacity = 1;
+  if (cf > 1.48) {
+    wordmarkOpacity = 0;
+  } else if (cf > 1.16) {
+    wordmarkOpacity = 1 - smoothstep(1.16, 1.48, cf);
+  }
+
+  const exitDriftY = cf > 1.16 ? -(cf - 1.16) * 48 : 0;
+  const wordmarkScale = 1 + (1 - morphToSkull) * 0.055;
+  const wordmarkDesktopY = -(1 - morphToSkull) * 26 + exitDriftY;
+  const wordmarkMobileY = (1 - morphToSkull) * 58 + exitDriftY;
+
+  const orbitalRingsOpacity = cf >= 1 ? 1 : smoothstep(0.28, 0.9, cf);
+  const chapterCounterOpacity = cf >= 1 ? 1 : smoothstep(0.56, 0.92, cf);
+
+  return {
+    skullRevealOpacity: Number(skullRevealOpacity.toFixed(4)),
+    skullRevealScale: Number(skullRevealScale.toFixed(4)),
+    skullRevealTranslateY: Number(skullRevealTranslateY.toFixed(2)),
+    morphToSkull: Number(morphToSkull.toFixed(4)),
+    wordmarkOpacity: Number(wordmarkOpacity.toFixed(4)),
+    wordmarkScale: Number(wordmarkScale.toFixed(4)),
+    wordmarkDesktopY: Number(wordmarkDesktopY.toFixed(2)),
+    wordmarkMobileY: Number(wordmarkMobileY.toFixed(2)),
+    orbitalRingsOpacity: Number(orbitalRingsOpacity.toFixed(4)),
+    chapterCounterOpacity: Number(chapterCounterOpacity.toFixed(4)),
+  };
+}
+
 export function computeChapterTargetScrollY(
   chapterIndex: number,
   stageCount: number,
@@ -160,3 +246,4 @@ export function computeChapterTargetScrollY(
   const scrollableDistance = Math.max(0, trackHeight - stickyViewportHeight);
   return trackTop + (clampedIndex / maxIndex) * scrollableDistance;
 }
+

@@ -6,6 +6,7 @@ import skull05Harmony from '../assets/images/nb3_matte_05_harmony.jpg';
 import skull06Temporal from '../assets/images/nb3_matte_06_temporal.jpg';
 
 export type StageLayoutVariant =
+  | 'prelude'
   | 'hero-split'
   | 'right-editorial'
   | 'left-editorial'
@@ -40,6 +41,19 @@ export interface HomeScrollStage {
 }
 
 export const HOME_SCROLL_STAGES: HomeScrollStage[] = [
+  {
+    number: '00',
+    navTitle: 'Prelude',
+    kicker: 'Optical Craniometry · Edge Vision Intelligence',
+    headlineLines: ['Where old Phrenology wisdom', 'meets state-of-the-art AI.'],
+    description:
+      'Scroll to project structural vision across 468 three-dimensional landmarks—privately in your browser.',
+    telemetryLine: '468 3D Landmarks · 37 Cranial Dimensions · 100% On-Device Browser AI',
+    layout: 'prelude',
+    imageSrc: skull01Detection,
+    imageAlt: '',
+    orbitalNodes: [],
+  },
   {
     number: '01',
     navTitle: 'Detection',

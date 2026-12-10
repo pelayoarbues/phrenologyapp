@@ -3,23 +3,41 @@ import { useEffect, useRef } from 'react';
 interface SkullRefractionWordmarkProps {
   skullImageSrc: string;
   opacity: number;
+  /** 0 = opening pure-black animated typographic prelude; 1 = 100% warped onto 3D skull contours */
+  morphToSkull: number;
   pointerOffset: { x: number; y: number };
   reducedMotion: boolean;
 }
 
-interface PrecomputedSkullField {
-  width: number;
-  height: number;
+interface WordmarkAlphaBuffer {
+  textAlpha: Uint8ClampedArray;
+  textMinX: number;
+  textMaxX: number;
+  textMinY: number;
+  textMaxY: number;
+  textMidY: number;
+  yRenderMin: number;
+  yRenderMax: number;
+  xRenderMin: number;
+  xRenderMax: number;
+}
+
+interface PrecomputedSkullAnatomy {
   mask: Float32Array;
   edgeRim: Float32Array;
   dispXField: Float32Array;
   dispYField: Float32Array;
   shadeField: Float32Array;
-  textAlpha: Uint8ClampedArray;
 }
 
 const CANVAS_W = 1280;
 const CANVAS_H = 720;
+
+function smooth01(t: number): number {
+  if (t <= 0) return 0;
+  if (t >= 1) return 1;
+  return t * t * (3 - 2 * t);
+}
 
 function blurFloatField(
   src: Float32Array,
@@ -66,7 +84,77 @@ function blurFloatField(
   return current;
 }
 
-function buildPrecomputedSkullField(img: HTMLImageElement): PrecomputedSkullField {
+function rasterizeWordmarkBuffer(): WordmarkAlphaBuffer {
+  const w = CANVAS_W;
+  const h = CANVAS_H;
+  const textCanvas = document.createElement('canvas');
+  textCanvas.width = w;
+  textCanvas.height = h;
+  const tctx = textCanvas.getContext('2d', { willReadFrequently: true });
+  const textAlpha = new Uint8ClampedArray(w * h);
+
+  let minX = w;
+  let maxX = 0;
+  let minY = h;
+  let maxY = 0;
+
+  if (tctx) {
+    tctx.clearRect(0, 0, w, h);
+    tctx.save();
+    tctx.fillStyle = '#FFFFFF';
+    tctx.textAlign = 'center';
+    tctx.textBaseline = 'middle';
+
+    const label = 'phrenology.app';
+    tctx.font = '800 134px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
+    const measured = tctx.measureText(label).width;
+    const desiredWidth = w * 0.85;
+    const scaleX = Math.min(1.0, desiredWidth / Math.max(1, measured));
+    const scaleY = scaleX * 1.28;
+
+    tctx.translate(w * 0.5, h * 0.485);
+    tctx.scale(scaleX, scaleY);
+    tctx.fillText(label, 0, 0);
+    tctx.restore();
+
+    const tData = tctx.getImageData(0, 0, w, h).data;
+    for (let y = 0; y < h; y++) {
+      const row = y * w;
+      for (let x = 0; x < w; x++) {
+        const a = tData[(row + x) * 4 + 3];
+        if (a > 0) {
+          textAlpha[row + x] = a;
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+  }
+
+  if (maxX <= minX || maxY <= minY) {
+    minX = Math.round(w * 0.075);
+    maxX = Math.round(w * 0.925);
+    minY = Math.round(h * 0.36);
+    maxY = Math.round(h * 0.61);
+  }
+
+  return {
+    textAlpha,
+    textMinX: minX,
+    textMaxX: maxX,
+    textMinY: minY,
+    textMaxY: maxY,
+    textMidY: (minY + maxY) * 0.5,
+    yRenderMin: Math.max(0, minY - 92),
+    yRenderMax: Math.min(h, maxY + 92),
+    xRenderMin: Math.max(0, minX - 48),
+    xRenderMax: Math.min(w, maxX + 48),
+  };
+}
+
+function buildPrecomputedSkullAnatomy(img: HTMLImageElement): PrecomputedSkullAnatomy {
   const w = CANVAS_W;
   const h = CANVAS_H;
 
@@ -117,15 +205,13 @@ function buildPrecomputedSkullField(img: HTMLImageElement): PrecomputedSkullFiel
     rawLum[i] = (0.299 * rgba[p] + 0.587 * rgba[p + 1] + 0.114 * rgba[p + 2]) / 255;
   }
 
-  // Strip the horizontal scan beam + its full vertical glow halo (±48px) using outer-margin baseline subtraction
-  // and smooth vertical interpolation so zero beam glow ever leaks outside the skull silhouette.
+  // Strip horizontal scan beam + vertical glow halo (±48px) so zero beam glow leaks outside the skull silhouette
   const cleanLum = new Float32Array(rawLum);
   const haloHalf = 48;
   const topY = Math.max(0, beamY - haloHalf);
   const botY = Math.min(h - 1, beamY + haloHalf);
 
   for (let y = topY; y <= botY; y++) {
-    // Measure ambient laser glow in the empty left margin on this exact scanline
     let marginGlow = 0;
     const sampleStart = 30;
     const sampleEnd = Math.round(w * 0.25);
@@ -138,7 +224,6 @@ function buildPrecomputedSkullField(img: HTMLImageElement): PrecomputedSkullFiel
     for (let x = 0; x < w; x++) {
       const idx = y * w + x;
       const subtracted = Math.max(0, rawLum[idx] - marginGlow * 1.35);
-      // Right on the bright 10px core of the beam, blend smoothly with clean skull rows above/below
       const coreDist = Math.abs(y - beamY);
       if (coreDist <= 12) {
         const interp = rawLum[topY * w + x] * (1 - t) + rawLum[botY * w + x] * t;
@@ -150,7 +235,7 @@ function buildPrecomputedSkullField(img: HTMLImageElement): PrecomputedSkullFiel
     }
   }
 
-  // Build strict skull bone binary mask (zero beam wings!)
+  // Build strict skull bone binary mask
   const binary = new Uint8Array(w * h);
   for (let y = Math.round(h * 0.12); y < Math.round(h * 0.88); y++) {
     const row = y * w;
@@ -161,7 +246,7 @@ function buildPrecomputedSkullField(img: HTMLImageElement): PrecomputedSkullFiel
     }
   }
 
-  // Morphological close (radius 9px) to seal dark rim shadows, then exterior flood-fill to include eye sockets
+  // Morphological close (radius 9px) + exterior flood-fill so eye sockets are included inside the skull mask
   const closeR = 9;
   const dilatedH = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) {
@@ -224,7 +309,6 @@ function buildPrecomputedSkullField(img: HTMLImageElement): PrecomputedSkullFiel
     filled[i] = exterior[i] === 0 ? 1 : 0;
   }
 
-  // Erode by closeR + 1 so silhouette sits cleanly on the exact outer skull rim
   const erodeR = closeR + 1;
   const winLen = erodeR * 2 + 1;
   const erodedH = new Uint8Array(w * h);
@@ -279,7 +363,6 @@ function buildPrecomputedSkullField(img: HTMLImageElement): PrecomputedSkullFiel
   const rx = Math.max(40, (maxX - minX) * 0.5);
   const ry = Math.max(40, (maxY - minY) * 0.5);
 
-  // Anti-aliased silhouette mask + soft inner rim ramp so distortion only lives inside the skull
   const mask = blurFloatField(rawMask, w, h, 2);
   const innerDepthMask = blurFloatField(rawMask, w, h, 14);
   const edgeRim = new Float32Array(w * h);
@@ -287,7 +370,6 @@ function buildPrecomputedSkullField(img: HTMLImageElement): PrecomputedSkullFiel
     edgeRim[i] = Math.max(0, mask[i] - innerDepthMask[i]);
   }
 
-  // Smooth multi-scale anatomical relief (eye sockets = deep concavities, brow/nasal bridge/cheekbones = convex ridges)
   const fineRelief = blurFloatField(cleanLum, w, h, 8);
   const broadRelief = blurFloatField(cleanLum, w, h, 20);
   const relief = new Float32Array(w * h);
@@ -304,7 +386,6 @@ function buildPrecomputedSkullField(img: HTMLImageElement): PrecomputedSkullFiel
     }
   }
 
-  // Compute bold, liquid-smooth 3D skull-contour warp vectors (matching the sculptural flow of GAMBIT)
   const dispXField = new Float32Array(w * h);
   const dispYField = new Float32Array(w * h);
   const shadeField = new Float32Array(w * h);
@@ -322,60 +403,23 @@ function buildPrecomputedSkullField(img: HTMLImageElement): PrecomputedSkullFiel
       const dhdy = (relief[(y + step) * w + x] - relief[(y - step) * w + x]) / (2 * step);
       const dxNorm = (x - cx) / rx;
 
-      // Strong organic 3D surface wrap: letters stretch vertically & bend around brow, orbits, nasal ridge, and cheekbones
       const rimPullX = dxNorm * (18 + edgeRim[idx] * 42);
       const domeArchY = (dxNorm * dxNorm - 0.35) * 26 + dyNorm * 24;
 
       dispXField[idx] = dhdx * 760 + rimPullX;
       dispYField[idx] = dhdy * 880 + domeArchY;
 
-      // Sculpted obsidian-glass shading: deep sockets stay dramatic while bone ridges catch bright white light
       const boneLum = cleanLum[idx];
       shadeField[idx] = Math.min(1, 0.32 + Math.min(1, relief[idx]) * 0.62 + boneLum * 0.45);
     }
   }
 
-  // Rasterize crisp architectural "phrenology.app" wordmark spanning horizontally across the skull
-  const textCanvas = document.createElement('canvas');
-  textCanvas.width = w;
-  textCanvas.height = h;
-  const tctx = textCanvas.getContext('2d', { willReadFrequently: true });
-  const textAlpha = new Uint8ClampedArray(w * h);
-
-  if (tctx) {
-    tctx.clearRect(0, 0, w, h);
-    tctx.save();
-    tctx.fillStyle = '#FFFFFF';
-    tctx.textAlign = 'center';
-    tctx.textBaseline = 'middle';
-
-    const label = 'phrenology.app';
-    tctx.font = '800 134px "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif';
-    const measured = tctx.measureText(label).width;
-    const desiredWidth = w * 0.85;
-    const scaleX = Math.min(1.0, desiredWidth / Math.max(1, measured));
-    const scaleY = scaleX * 1.28;
-
-    tctx.translate(w * 0.5, h * 0.485);
-    tctx.scale(scaleX, scaleY);
-    tctx.fillText(label, 0, 0);
-    tctx.restore();
-
-    const tData = tctx.getImageData(0, 0, w, h).data;
-    for (let i = 0; i < w * h; i++) {
-      textAlpha[i] = tData[i * 4 + 3];
-    }
-  }
-
   return {
-    width: w,
-    height: h,
     mask,
     edgeRim,
     dispXField,
     dispYField,
     shadeField,
-    textAlpha,
   };
 }
 
@@ -407,12 +451,53 @@ function sampleTextBilinear(
 export function SkullRefractionWordmark({
   skullImageSrc,
   opacity,
+  morphToSkull,
   pointerOffset,
   reducedMotion,
 }: SkullRefractionWordmarkProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const fieldRef = useRef<PrecomputedSkullField | null>(null);
+  const wordmarkBufRef = useRef<WordmarkAlphaBuffer | null>(null);
+  const skullFieldRef = useRef<PrecomputedSkullAnatomy | null>(null);
+  const outImageRef = useRef<ImageData | null>(null);
+  const mountTimeRef = useRef<number | null>(null);
+  const lensCenterSmoothRef = useRef<number>(0.5);
+  const animRafRef = useRef<number | null>(null);
 
+  const latestPropsRef = useRef({
+    opacity,
+    morphToSkull,
+    pointerOffset,
+    reducedMotion,
+  });
+  latestPropsRef.current = {
+    opacity,
+    morphToSkull,
+    pointerOffset,
+    reducedMotion,
+  };
+
+  // Immediate zero-latency wordmark rasterization + font-ready upgrade
+  useEffect(() => {
+    let cancelled = false;
+    wordmarkBufRef.current = rasterizeWordmarkBuffer();
+
+    if (typeof document !== 'undefined' && document.fonts?.ready) {
+      document.fonts.ready
+        .then(() => {
+          if (cancelled) return;
+          wordmarkBufRef.current = rasterizeWordmarkBuffer();
+        })
+        .catch(() => {
+          // Keep initial rasterized fallback
+        });
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Precompute 3D skull anatomy relief field
   useEffect(() => {
     let cancelled = false;
     const img = new Image();
@@ -420,10 +505,24 @@ export function SkullRefractionWordmark({
     img.onload = () => {
       if (cancelled) return;
       try {
-        fieldRef.current = buildPrecomputedSkullField(img);
+        skullFieldRef.current = buildPrecomputedSkullAnatomy(img);
         const canvas = canvasRef.current;
-        if (canvas && fieldRef.current) {
-          renderRefractedFrame(canvas, fieldRef.current, { x: 0, y: 0 }, reducedMotion);
+        const wordmarkBuf = wordmarkBufRef.current;
+        if (canvas && wordmarkBuf) {
+          const { morphToSkull: m, pointerOffset: p, reducedMotion: rm } = latestPropsRef.current;
+          const nowSec =
+            mountTimeRef.current !== null ? (performance.now() - mountTimeRef.current) / 1000 : 2;
+          renderWordmarkFrame(
+            canvas,
+            wordmarkBuf,
+            skullFieldRef.current,
+            outImageRef,
+            lensCenterSmoothRef,
+            m,
+            p,
+            nowSec,
+            rm
+          );
         }
       } catch {
         // Resilient silent fallback
@@ -434,16 +533,93 @@ export function SkullRefractionWordmark({
     return () => {
       cancelled = true;
     };
-  }, [skullImageSrc, reducedMotion]);
+  }, [skullImageSrc]);
 
+  // Drive 60fps opening optical lens animation while morphToSkull < 1, pausing automatically once settled on skull
   useEffect(() => {
-    if (opacity <= 0.01) return;
     const canvas = canvasRef.current;
-    const field = fieldRef.current;
-    if (!canvas || !field) return;
+    if (!canvas) return;
+    if (!wordmarkBufRef.current) {
+      wordmarkBufRef.current = rasterizeWordmarkBuffer();
+    }
 
-    renderRefractedFrame(canvas, field, pointerOffset, reducedMotion);
-  }, [opacity, pointerOffset, reducedMotion]);
+    if (mountTimeRef.current === null) {
+      mountTimeRef.current = performance.now();
+    }
+
+    const shouldAnimateLoop =
+      !reducedMotion &&
+      opacity > 0.01 &&
+      (morphToSkull < 0.995 || performance.now() - mountTimeRef.current < 1450);
+
+    if (!shouldAnimateLoop) {
+      if (animRafRef.current !== null) {
+        cancelAnimationFrame(animRafRef.current);
+        animRafRef.current = null;
+      }
+      if (opacity > 0.01 && wordmarkBufRef.current) {
+        const elapsedSec = (performance.now() - mountTimeRef.current) / 1000;
+        renderWordmarkFrame(
+          canvas,
+          wordmarkBufRef.current,
+          skullFieldRef.current,
+          outImageRef,
+          lensCenterSmoothRef,
+          morphToSkull,
+          pointerOffset,
+          elapsedSec,
+          reducedMotion
+        );
+      }
+      return;
+    }
+
+    if (animRafRef.current !== null) {
+      return;
+    }
+
+    const tick = (now: number) => {
+      const start = mountTimeRef.current ?? now;
+      const elapsedSec = Math.max(0, (now - start) / 1000);
+      const {
+        opacity: curOpacity,
+        morphToSkull: curMorph,
+        pointerOffset: curPointer,
+        reducedMotion: curReduced,
+      } = latestPropsRef.current;
+
+      const c = canvasRef.current;
+      const wb = wordmarkBufRef.current;
+      if (c && wb && curOpacity > 0.01) {
+        renderWordmarkFrame(
+          c,
+          wb,
+          skullFieldRef.current,
+          outImageRef,
+          lensCenterSmoothRef,
+          curMorph,
+          curPointer,
+          elapsedSec,
+          curReduced
+        );
+      }
+
+      if (!curReduced && curOpacity > 0.01 && (curMorph < 0.995 || elapsedSec < 1.45)) {
+        animRafRef.current = requestAnimationFrame(tick);
+      } else {
+        animRafRef.current = null;
+      }
+    };
+
+    animRafRef.current = requestAnimationFrame(tick);
+
+    return () => {
+      if (animRafRef.current !== null) {
+        cancelAnimationFrame(animRafRef.current);
+        animRafRef.current = null;
+      }
+    };
+  }, [opacity, morphToSkull, pointerOffset, reducedMotion]);
 
   return (
     <canvas
@@ -454,53 +630,185 @@ export function SkullRefractionWordmark({
       style={{
         opacity,
       }}
-      className="absolute inset-0 w-full h-full object-contain object-center pointer-events-none z-15 will-change-transform"
+      className="w-full h-full object-contain object-center pointer-events-none will-change-transform"
     />
   );
 }
 
-function renderRefractedFrame(
+function renderWordmarkFrame(
   canvas: HTMLCanvasElement,
-  field: PrecomputedSkullField,
+  wordmark: WordmarkAlphaBuffer,
+  skull: PrecomputedSkullAnatomy | null,
+  outImageRef: { current: ImageData | null },
+  lensCenterSmoothRef: { current: number },
+  morphToSkull: number,
   pointerOffset: { x: number; y: number },
+  elapsedSec: number,
   reducedMotion: boolean
 ) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  const { width: w, height: h, mask, edgeRim, dispXField, dispYField, shadeField, textAlpha } =
-    field;
-  const outImage = ctx.createImageData(w, h);
+  const w = CANVAS_W;
+  const h = CANVAS_H;
+
+  if (!outImageRef.current) {
+    outImageRef.current = ctx.createImageData(w, h);
+  }
+  const outImage = outImageRef.current;
   const out = outImage.data;
+
+  const {
+    textAlpha,
+    textMinX,
+    textMaxX,
+    textMidY,
+    yRenderMin,
+    yRenderMax,
+    xRenderMin,
+    xRenderMax,
+  } = wordmark;
+
+  // Clear only the active horizontal band for zero-allocation 60fps rendering
+  out.fill(0, yRenderMin * w * 4, yRenderMax * w * 4);
+
+  const skullWeight = Math.min(1, Math.max(0, morphToSkull));
+  const idleWeight = reducedMotion ? 0 : 1 - skullWeight;
+
+  // Smooth travelling cylindrical dark-glass lens center (pointer-reactive on desktop, organic wave on idle/mobile)
+  const pointerActive = Math.abs(pointerOffset.x) > 0.015 || Math.abs(pointerOffset.y) > 0.015;
+  const targetLensCenter = pointerActive
+    ? 0.5 + pointerOffset.x * 0.43
+    : 0.5 + Math.sin(elapsedSec * 0.95) * 0.39;
+  lensCenterSmoothRef.current += (targetLensCenter - lensCenterSmoothRef.current) * 0.12;
+  const lensCenter = lensCenterSmoothRef.current;
+
+  // Subtle horizontal optical horizon scanline gliding across the letters during the prelude
+  const horizonY = textMidY + Math.sin(elapsedSec * 1.32) * 44;
 
   const pxShift = reducedMotion ? 0 : pointerOffset.x * 16;
   const pyShift = reducedMotion ? 0 : pointerOffset.y * 11;
+  const textSpanX = Math.max(1, textMaxX - textMinX);
 
-  const yStart = Math.max(0, Math.floor(h * 0.2));
-  const yEnd = Math.min(h, Math.ceil(h * 0.78));
+  // Precompute per-column prelude wave terms across [xRenderMin..xRenderMax] to keep inner loop blazing fast
+  const colSpan = xRenderMax - xRenderMin;
+  const colLensDx = new Float32Array(colSpan);
+  const colLensG = new Float32Array(colSpan);
+  const colArrivalLiftY = new Float32Array(colSpan);
+  const colArrivalStretch = new Float32Array(colSpan);
+  const colArrivalAlpha = new Float32Array(colSpan);
+  const colCausticBoost = new Float32Array(colSpan);
+  const colDispersion = new Float32Array(colSpan);
+  const colWaveY = new Float32Array(colSpan);
 
-  for (let y = yStart; y < yEnd; y++) {
+  for (let xi = 0; xi < colSpan; xi++) {
+    const x = xRenderMin + xi;
+    const uNorm = (x - textMinX) / textSpanX;
+
+    if (reducedMotion) {
+      colArrivalAlpha[xi] = 1;
+      continue;
+    }
+
+    // Phase 1: Staggered left-to-right optical condenser arrival (0.0s -> 1.25s)
+    const rawColT = (elapsedSec - uNorm * 0.42) / 0.72;
+    const colT = smooth01(rawColT);
+    const invArrival = (1 - colT) * idleWeight;
+
+    colArrivalAlpha[xi] = 1 - (1 - smooth01(rawColT * 2.1)) * idleWeight;
+    colArrivalLiftY[xi] = invArrival * 26;
+    colArrivalStretch[xi] = invArrival * 0.32;
+
+    // Bright pearl optical sweep crest during arrival
+    const sweepFront = elapsedSec * 1.16 - 0.1;
+    const sweepDist = (uNorm - sweepFront) / 0.065;
+    const arrivalCaustic =
+      elapsedSec < 1.45 ? Math.exp(-sweepDist * sweepDist) * 34 * idleWeight : 0;
+
+    // Phase 2: Continuous cylindrical obsidian-glass lens wave across phrenology.app
+    const dist = (uNorm - lensCenter) / 0.175;
+    const g = Math.exp(-dist * dist);
+    colLensG[xi] = g;
+    colLensDx[xi] = -dist * g * 15.5 * idleWeight;
+    colWaveY[xi] = Math.sin(uNorm * 7.2 - elapsedSec * 1.85) * 2.4 * idleWeight;
+    colDispersion[xi] = (invArrival * 7.0 + g * 2.5 * idleWeight);
+    colCausticBoost[xi] = arrivalCaustic + g * 20 * idleWeight;
+  }
+
+  const hasSkull = skull !== null && skullWeight > 0.002;
+
+  for (let y = yRenderMin; y < yRenderMax; y++) {
     const row = y * w;
-    for (let x = 0; x < w; x++) {
-      const i = row + x;
-      const m = mask[i];
+    const relY = y - textMidY;
+    const relYNorm = relY / 62;
 
-      // Strictly outside the physical skull silhouette: 100% razor-sharp flat off-white letters
-      if (m <= 0.01) {
+    // Subtle 1px horizontal optical calibration sheen on prelude
+    const horizonDist = Math.abs(y - horizonY);
+    const horizonBoost =
+      idleWeight > 0.01 && horizonDist < 4.5 ? (1 - horizonDist / 4.5) * 22 * idleWeight : 0;
+
+    for (let xi = 0; xi < colSpan; xi++) {
+      const colAlpha = colArrivalAlpha[xi];
+      if (colAlpha <= 0.005) continue;
+
+      const x = xRenderMin + xi;
+      const i = row + x;
+
+      const m = hasSkull ? skull.mask[i] * skullWeight : 0;
+
+      // Prelude optical displacement at this pixel
+      const g = colLensG[xi];
+      const preludeDx = colLensDx[xi];
+      const preludeDy =
+        colArrivalLiftY[xi] +
+        relY * colArrivalStretch[xi] -
+        relYNorm * g * 14.5 * idleWeight +
+        colWaveY[xi];
+
+      // Fast path when outside skull AND prelude displacement is near zero
+      if (m <= 0.008 && Math.abs(preludeDx) < 0.08 && Math.abs(preludeDy) < 0.08) {
         const a = textAlpha[i];
         if (a > 0) {
+          const lum = Math.min(255, Math.round(236 + colCausticBoost[xi] + horizonBoost));
           const p = i * 4;
-          out[p] = 236;
-          out[p + 1] = 236;
-          out[p + 2] = 236;
-          out[p + 3] = Math.round(a * 0.96);
+          out[p] = lum;
+          out[p + 1] = lum;
+          out[p + 2] = lum;
+          out[p + 3] = Math.round(a * 0.96 * colAlpha);
         }
         continue;
       }
 
-      // Inside the skull silhouette: warp letters along the 3D bone ridges, eye sockets & cranial curvature
-      const dx = (dispXField[i] + pxShift) * m;
-      const dy = (dispYField[i] + pyShift) * m;
+      // Pure prelude / outside-skull animated monochrome optical lens wave (zero color fringe, zero seam)
+      if (m <= 0.008) {
+        const uMid = x - preludeDx;
+        const vMid = y - preludeDy;
+        const disp = colDispersion[xi];
+
+        let combinedA = sampleTextBilinear(textAlpha, w, h, uMid, vMid);
+        if (disp > 0.05) {
+          const aLead = sampleTextBilinear(textAlpha, w, h, uMid - disp * 0.55, vMid);
+          const aTrail = sampleTextBilinear(textAlpha, w, h, uMid + disp * 0.55, vMid);
+          combinedA = combinedA * 0.64 + (aLead + aTrail) * 0.18;
+        }
+        if (combinedA <= 1) continue;
+
+        const baseLum = Math.min(255, Math.round(236 + colCausticBoost[xi] + horizonBoost));
+        const p = i * 4;
+        out[p] = baseLum;
+        out[p + 1] = baseLum;
+        out[p + 2] = baseLum;
+        out[p + 3] = Math.min(255, Math.round(combinedA * 0.96 * colAlpha));
+        continue;
+      }
+
+      // Seamless blend from animated prelude glass wave into 3D skull-contour refraction (0 < m <= 1)
+      const skullAnatomy = skull!;
+      const skullDx = skullAnatomy.dispXField[i] + pxShift;
+      const skullDy = skullAnatomy.dispYField[i] + pyShift;
+
+      const dx = preludeDx * (1 - m) + skullDx * m;
+      const dy = preludeDy * (1 - m) + skullDy * m;
       const uMid = x - dx;
       const vMid = y - dy;
 
@@ -509,14 +817,18 @@ function renderRefractedFrame(
       const aSilver = sampleTextBilinear(textAlpha, w, h, uMid + dx * 0.1, vMid + dy * 0.08);
 
       const warpedA = Math.max(aCore, (aIvory + aCore + aSilver) * 0.34);
-      const flatA = textAlpha[i];
+      const outerRefA =
+        idleWeight > 0.01
+          ? sampleTextBilinear(textAlpha, w, h, x - preludeDx, y - preludeDy)
+          : textAlpha[i];
 
-      if (warpedA <= 1 && flatA <= 1) {
+      if (warpedA <= 1 && outerRefA <= 1) {
         continue;
       }
 
-      const shade = shadeField[i];
-      const rimSpecular = edgeRim[i] * 38;
+      // Shade blends smoothly from luminous flat white (1.0) into 3D skull bone & eye-socket relief
+      const shade = 1 - skullWeight + skullAnatomy.shadeField[i] * skullWeight;
+      const rimSpecular = skullAnatomy.edgeRim[i] * 38 * skullWeight + colCausticBoost[xi];
 
       const rVal = Math.min(
         255,
@@ -531,7 +843,11 @@ function renderRefractedFrame(
         Math.round((248 * (aSilver / 255) * 0.4 + 245 * (aCore / 255) * 0.66) * shade + rimSpecular)
       );
 
-      const insideAlpha = Math.min(255, Math.round(warpedA * (0.48 + shade * 0.5)));
+      const insideAlpha = Math.min(
+        255,
+        Math.round(warpedA * (0.48 + shade * 0.5) * colAlpha)
+      );
+      const outsideLum = Math.min(255, Math.round(236 + colCausticBoost[xi] + horizonBoost));
 
       const p = i * 4;
       if (m >= 0.97) {
@@ -540,10 +856,10 @@ function renderRefractedFrame(
         out[p + 2] = bVal;
         out[p + 3] = insideAlpha;
       } else {
-        out[p] = Math.round(236 * (1 - m) + rVal * m);
-        out[p + 1] = Math.round(236 * (1 - m) + gVal * m);
-        out[p + 2] = Math.round(236 * (1 - m) + bVal * m);
-        out[p + 3] = Math.round(flatA * 0.96 * (1 - m) + insideAlpha * m);
+        out[p] = Math.round(outsideLum * (1 - m) + rVal * m);
+        out[p + 1] = Math.round(outsideLum * (1 - m) + gVal * m);
+        out[p + 2] = Math.round(outsideLum * (1 - m) + bVal * m);
+        out[p + 3] = Math.round(outerRefA * 0.96 * colAlpha * (1 - m) + insideAlpha * m);
       }
     }
   }

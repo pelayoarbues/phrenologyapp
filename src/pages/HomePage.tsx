@@ -6,8 +6,10 @@ import { SkullRefractionWordmark } from '../components/SkullRefractionWordmark';
 import { HOME_SCROLL_STAGES } from '../data/homeScrollStages';
 import {
   computeChapterTargetScrollY,
+  computePreludeTransitionState,
   computeScrollStageMetrics,
   computeTrackProgress,
+  smoothstep,
 } from '../engine/scrollChoreography';
 import type { AppRoute } from '../types/phrenology';
 
@@ -29,6 +31,9 @@ export function HomePage({ onNavigate }: HomePageProps) {
   const [displayProgress, setDisplayProgress] = useState(0);
   const [pointerOffset, setPointerOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [reducedMotion, setReducedMotion] = useState(false);
+  const [isDesktopViewport, setIsDesktopViewport] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
   const [failedImages, setFailedImages] = useState<Record<number, boolean>>({});
 
   useEffect(() => {
@@ -87,10 +92,12 @@ export function HomePage({ onNavigate }: HomePageProps) {
 
   useEffect(() => {
     const handleScrollOrResize = () => {
+      setIsDesktopViewport(window.innerWidth >= 1024);
       targetProgressRef.current = measureRawProgress();
       startSmoothingLoop(false);
     };
 
+    setIsDesktopViewport(window.innerWidth >= 1024);
     targetProgressRef.current = measureRawProgress();
     startSmoothingLoop(true);
 
@@ -136,6 +143,11 @@ export function HomePage({ onNavigate }: HomePageProps) {
   const metrics = useMemo(
     () => computeScrollStageMetrics(displayProgress, STAGE_COUNT, reducedMotion),
     [displayProgress, reducedMotion]
+  );
+
+  const prelude = useMemo(
+    () => computePreludeTransitionState(metrics.chapterFloat, reducedMotion),
+    [metrics.chapterFloat, reducedMotion]
   );
 
   const orbitalGroups = useMemo(
@@ -200,8 +212,14 @@ export function HomePage({ onNavigate }: HomePageProps) {
   }, [jumpToChapter, metrics.activeIndex]);
 
   const activeStage = HOME_SCROLL_STAGES[metrics.activeIndex];
+  const displayProcessStage = HOME_SCROLL_STAGES[Math.max(1, metrics.activeIndex)];
+  const detectionSkullSrc = HOME_SCROLL_STAGES[1]?.imageSrc ?? HOME_SCROLL_STAGES[0].imageSrc;
+
   const skullParallaxX = reducedMotion ? 0 : pointerOffset.x * -6;
   const skullParallaxY = reducedMotion ? 0 : pointerOffset.y * -4;
+  const wordmarkOffsetY = isDesktopViewport ? prelude.wordmarkDesktopY : prelude.wordmarkMobileY;
+  const preludeScrollPromptOpacity =
+    metrics.chapterFloat >= 0.42 ? 0 : 1 - smoothstep(0.06, 0.42, metrics.chapterFloat);
 
   return (
     <div className="bg-black text-neutral-100">
@@ -218,12 +236,12 @@ export function HomePage({ onNavigate }: HomePageProps) {
         />
       </div>
 
-      {/* Tall Scroll Choreography Track (6 full-viewport chapters) */}
+      {/* Tall Scroll Choreography Track (00 Typographic Prelude + 01–06 Cranial Process Stages) */}
       <section
         ref={trackRef}
         aria-label="phrenology.app scroll product showcase"
         data-active-chapter={activeStage.number}
-        className="relative h-[560vh] bg-black"
+        className="relative h-[660vh] bg-black"
       >
         {/* Pinned Full-Bleed 100dvh Sculptural Stage */}
         <div
@@ -231,23 +249,49 @@ export function HomePage({ onNavigate }: HomePageProps) {
           onPointerLeave={handleStagePointerLeave}
           className="sticky top-0 h-dvh w-full overflow-hidden select-none bg-black"
         >
-          {/* Layer 1: Monumental Centered Matte-Black Nano Banana 3 Skull Sequence */}
+          {/* Layer 1: Monumental Centered Matte-Black Nano Banana 3 Skull Sequence + Persistent Morphing Wordmark */}
           <div className="absolute inset-0 flex items-start lg:items-center justify-center pt-14 sm:pt-16 lg:pt-0 pointer-events-none">
             <div className="relative w-full max-w-[1220px] h-[46%] sm:h-[53%] lg:h-[88%] flex items-center justify-center">
               {HOME_SCROLL_STAGES.map((stage, idx) => {
+                // Stage 00 is the pure-black typographic prelude: no skull rendered at index 0
+                if (idx === 0) {
+                  return null;
+                }
+
                 const layer = metrics.layers[idx];
-                const isVisible = layer.imageOpacity > 0.002;
+                const inPreludeReveal = metrics.chapterFloat < 1;
+
+                const imageOpacity = inPreludeReveal
+                  ? idx === 1
+                    ? prelude.skullRevealOpacity
+                    : 0
+                  : layer.imageOpacity;
+
+                const imageScale = inPreludeReveal
+                  ? idx === 1
+                    ? prelude.skullRevealScale
+                    : 1
+                  : layer.imageScale;
+
+                const imageTranslateY = inPreludeReveal
+                  ? idx === 1
+                    ? prelude.skullRevealTranslateY
+                    : 0
+                  : layer.imageTranslateY;
+
+                const imageZIndex = inPreludeReveal ? (idx === 1 ? 3 : 1) : layer.imageZIndex;
+                const isVisible = imageOpacity > 0.002;
                 const hasFailed = Boolean(failedImages[idx]);
 
                 return (
                   <div
                     key={stage.number}
                     style={{
-                      opacity: layer.imageOpacity,
-                      zIndex: layer.imageZIndex,
+                      opacity: imageOpacity,
+                      zIndex: imageZIndex,
                       transform: `translate3d(${skullParallaxX}px, ${
-                        layer.imageTranslateY + skullParallaxY
-                      }px, 0) scale(${layer.imageScale})`,
+                        imageTranslateY + skullParallaxY
+                      }px, 0) scale(${imageScale})`,
                     }}
                     className="absolute inset-0 flex items-center justify-center will-change-transform"
                     aria-hidden={!isVisible}
@@ -256,30 +300,20 @@ export function HomePage({ onNavigate }: HomePageProps) {
                       className={`relative w-full h-full flex items-center justify-center ${DESKTOP_ARTWORK_SCALE_CLASS}`}
                     >
                       {!hasFailed ? (
-                        <>
-                          <img
-                            src={stage.imageSrc}
-                            alt={stage.imageAlt}
-                            referrerPolicy="no-referrer"
-                            loading={idx <= 1 ? 'eager' : 'lazy'}
-                            decoding="async"
-                            onError={() =>
-                              setFailedImages((prev) => ({
-                                ...prev,
-                                [idx]: true,
-                              }))
-                            }
-                            className="w-full h-full object-contain object-center"
-                          />
-                          {idx === 0 && (
-                            <SkullRefractionWordmark
-                              skullImageSrc={stage.imageSrc}
-                              opacity={layer.textOpacity}
-                              pointerOffset={pointerOffset}
-                              reducedMotion={reducedMotion}
-                            />
-                          )}
-                        </>
+                        <img
+                          src={stage.imageSrc}
+                          alt={stage.imageAlt}
+                          referrerPolicy="no-referrer"
+                          loading={idx <= 2 ? 'eager' : 'lazy'}
+                          decoding="async"
+                          onError={() =>
+                            setFailedImages((prev) => ({
+                              ...prev,
+                              [idx]: true,
+                            }))
+                          }
+                          className="w-full h-full object-contain object-center"
+                        />
                       ) : (
                         <div className="w-72 h-72 rounded-full border border-white/25 bg-[#0A0A0A] flex flex-col items-center justify-center text-center p-6">
                           <div className="font-mono-tabular text-xs text-neutral-300">
@@ -295,7 +329,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
                 );
               })}
 
-              {/* Seamless Pitch-Black Studio Edge Feathering Scrims */}
+              {/* Seamless Pitch-Black Studio Edge Feathering Scrims for Skull Photography */}
               <div
                 aria-hidden="true"
                 className="absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black to-transparent z-10"
@@ -312,6 +346,30 @@ export function HomePage({ onNavigate }: HomePageProps) {
                 aria-hidden="true"
                 className="hidden lg:block absolute inset-y-0 right-0 w-32 bg-gradient-to-l from-black to-transparent z-10"
               />
+
+              {/* Persistent Morphing `phrenology.app` Wordmark (Animated Prelude at 00 -> 3D Skull-Warped at 01 -> Dissolves into 02) */}
+              {prelude.wordmarkOpacity > 0.004 && (
+                <div
+                  style={{
+                    transform: `translate3d(${skullParallaxX * prelude.morphToSkull}px, ${
+                      wordmarkOffsetY + skullParallaxY * prelude.morphToSkull
+                    }px, 0) scale(${prelude.wordmarkScale})`,
+                  }}
+                  className="absolute inset-0 z-20 flex items-center justify-center will-change-transform"
+                >
+                  <div
+                    className={`relative w-full h-full flex items-center justify-center ${DESKTOP_ARTWORK_SCALE_CLASS}`}
+                  >
+                    <SkullRefractionWordmark
+                      skullImageSrc={detectionSkullSrc}
+                      opacity={prelude.wordmarkOpacity}
+                      morphToSkull={prelude.morphToSkull}
+                      pointerOffset={pointerOffset}
+                      reducedMotion={reducedMotion}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
@@ -320,6 +378,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
             groups={orbitalGroups}
             layers={metrics.layers}
             progress={metrics.progress}
+            ringsOpacity={prelude.orbitalRingsOpacity}
             pointerOffset={pointerOffset}
             reducedMotion={reducedMotion}
           />
@@ -327,9 +386,10 @@ export function HomePage({ onNavigate }: HomePageProps) {
           {/* Measured Readability Scrims for Mobile Bottom & Desktop Outer Columns */}
           <div
             aria-hidden="true"
+            style={{ opacity: prelude.skullRevealOpacity }}
             className="lg:hidden absolute inset-x-0 bottom-0 h-[54%] bg-gradient-to-t from-black via-black/95 to-transparent z-10 pointer-events-none"
           />
-          {metrics.activeIndex > 0 && (
+          {metrics.activeIndex > 1 && (
             <>
               <div
                 aria-hidden="true"
@@ -342,7 +402,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
             </>
           )}
 
-          {/* Layer 2: Choreographed Floating Editorial Overlays (01 – 06) */}
+          {/* Layer 2: Choreographed Floating Editorial Overlays (00 Prelude + 01–06 Process Stages) */}
           <div className="relative z-20 max-w-[1400px] mx-auto h-full px-5 sm:px-10 lg:px-14">
             {HOME_SCROLL_STAGES.map((stage, idx) => {
               const layer = metrics.layers[idx];
@@ -357,8 +417,28 @@ export function HomePage({ onNavigate }: HomePageProps) {
                     transform: `translate3d(0, ${layer.textTranslateY}px, 0)`,
                     pointerEvents: layer.isInteractive ? 'auto' : 'none',
                   }}
-                  className="absolute left-5 right-14 sm:left-10 sm:right-16 lg:inset-x-14 inset-y-0 select-text will-change-transform"
+                  className={`absolute inset-y-0 select-text will-change-transform ${
+                    stage.layout === 'prelude'
+                      ? 'inset-x-5 sm:inset-x-10 lg:inset-x-14'
+                      : 'left-5 right-14 sm:left-10 sm:right-16 lg:inset-x-14'
+                  }`}
                 >
+                  {/* Variant 0: Opening Pure-Black Typographic Prelude (Just animated phrenology.app + editorial tagline) */}
+                  {stage.layout === 'prelude' && (
+                    <div className="h-full relative">
+                      <div className="absolute inset-x-0 top-[47%] sm:top-[52%] lg:top-[58.5%] flex flex-col items-center text-center px-2">
+                        <HeadingTag className="font-editorial italic text-[1.45rem] sm:text-3xl lg:text-[2.15rem] font-normal tracking-tight leading-[1.22] text-neutral-100 balance-text max-w-[680px]">
+                          <span className="sr-only">phrenology.app — </span>
+                          Where old Phrenology wisdom{' '}
+                          <span className="sm:block">meets state-of-the-art AI.</span>
+                        </HeadingTag>
+                        <p className="mt-3.5 text-[11px] sm:text-xs font-mono-tabular text-neutral-500 tracking-wide max-w-md sm:max-w-none">
+                          {stage.telemetryLine}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
                   {/* Variant A: Stage 01 Hero Split (Upper-Left Subtitle + Central Skull-Warped phrenology.app + Lower-Right Pitch & Primary CTA) */}
                   {stage.layout === 'hero-split' && (
                     <div className="h-full flex flex-col justify-end pb-16 sm:pb-20 lg:pb-0 lg:block">
@@ -367,7 +447,6 @@ export function HomePage({ onNavigate }: HomePageProps) {
                           {stage.kicker}
                         </div>
                         <HeadingTag className="text-2xl sm:text-3xl xl:text-[2.05rem] font-bold tracking-tight leading-[1.08] text-white">
-                          <span className="sr-only">phrenology.app — </span>
                           {stage.headlineLines.map((line) => (
                             <span key={line} className="block">
                               {line}
@@ -504,38 +583,49 @@ export function HomePage({ onNavigate }: HomePageProps) {
               );
             })}
 
-            {/* Bottom-Left Oversized Editorial Chapter Numeral (01 – 06) */}
-            <div className="absolute bottom-3 sm:bottom-6 lg:bottom-9 left-5 sm:left-10 lg:left-14 z-30 flex items-baseline gap-3 pointer-events-none">
+            {/* Bottom-Left Oversized Editorial Process Step Numeral (01 / 06 – 06 / 06, hidden on 00 Prelude) */}
+            <div
+              style={{ opacity: prelude.chapterCounterOpacity }}
+              className="absolute bottom-3 sm:bottom-6 lg:bottom-9 left-5 sm:left-10 lg:left-14 z-30 flex items-baseline gap-3 pointer-events-none will-change-transform"
+            >
               <span
                 data-testid="active-chapter-numeral"
                 className="font-editorial text-4xl sm:text-6xl lg:text-[4.75rem] font-semibold leading-none tracking-tight text-white tabular-nums"
               >
-                {activeStage.number}
+                {displayProcessStage.number}
               </span>
               <span className="text-[11px] sm:text-xs font-mono-tabular text-neutral-400">
-                / 06 · {activeStage.navTitle}
+                / 06 · {displayProcessStage.navTitle}
               </span>
             </div>
 
-            {/* Subtle Scroll Prompt on Chapter 01 */}
-            {metrics.progress < 0.08 && (
-              <div className="hidden lg:flex absolute bottom-9 left-1/2 -translate-x-1/2 z-30">
+            {/* Quiet Scroll Cue on Opening Prelude (00) */}
+            {preludeScrollPromptOpacity > 0.02 && (
+              <div
+                style={{ opacity: preludeScrollPromptOpacity }}
+                className="flex absolute bottom-7 sm:bottom-9 left-1/2 -translate-x-1/2 z-30"
+              >
                 <button
                   type="button"
                   onClick={() => jumpToChapter(1)}
-                  className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-mono-tabular text-neutral-400 hover:text-white transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                  className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-mono-tabular text-neutral-400 hover:text-white transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                 >
-                  <span>Scroll to orbit</span>
+                  <span>Scroll to begin</span>
                   <ArrowDown className="w-3.5 h-3.5 text-white" aria-hidden="true" />
                 </button>
               </div>
             )}
           </div>
 
-          {/* Right-Edge Minimalist Vertical Editorial Chapter Rail (01 – 06) */}
+          {/* Right-Edge Minimalist Vertical Editorial Chapter Rail (fades in smoothly as skull emerges) */}
           <nav
             aria-label="Product story chapters"
-            className="absolute right-2 sm:right-5 lg:right-7 top-1/2 -translate-y-1/2 z-30 flex flex-col items-end"
+            aria-hidden={prelude.orbitalRingsOpacity < 0.2}
+            style={{
+              opacity: prelude.orbitalRingsOpacity,
+              pointerEvents: prelude.orbitalRingsOpacity >= 0.2 ? 'auto' : 'none',
+            }}
+            className="absolute right-2 sm:right-5 lg:right-7 top-1/2 -translate-y-1/2 z-30 flex flex-col items-end will-change-transform"
           >
             {HOME_SCROLL_STAGES.map((stage, idx) => {
               const isActive = metrics.activeIndex === idx;
