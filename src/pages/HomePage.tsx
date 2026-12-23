@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowRight } from 'lucide-react';
+import { OptimizedPicture } from '../components/OptimizedPicture';
 import { ScrollStageSpecCards } from '../components/ScrollStageSpecCards';
 import { SkullOrbitalOverlay } from '../components/SkullOrbitalOverlay';
 import { SkullRefractionWordmark } from '../components/SkullRefractionWordmark';
@@ -92,6 +93,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
 
   useEffect(() => {
     const handleScrollOrResize = () => {
+      if (document.hidden) return;
       setIsDesktopViewport(window.innerWidth >= 1024);
       targetProgressRef.current = measureRawProgress();
       startSmoothingLoop(false);
@@ -282,6 +284,10 @@ export function HomePage({ onNavigate }: HomePageProps) {
                 const imageZIndex = inPreludeReveal ? (idx === 1 ? 3 : 1) : layer.imageZIndex;
                 const isVisible = imageOpacity > 0.002;
                 const hasFailed = Boolean(failedImages[idx]);
+                const shouldMountImage =
+                  idx === 1 ||
+                  isVisible ||
+                  Math.abs(idx - metrics.activeIndex) <= 1;
 
                 return (
                   <div
@@ -299,22 +305,27 @@ export function HomePage({ onNavigate }: HomePageProps) {
                     <div
                       className={`relative w-full h-full flex items-center justify-center ${DESKTOP_ARTWORK_SCALE_CLASS}`}
                     >
-                      {!hasFailed ? (
-                        <img
-                          src={stage.imageSrc}
+                      {!hasFailed && shouldMountImage ? (
+                        <OptimizedPicture
+                          jpgSrc={stage.image.jpg}
+                          webpSrc={stage.image.webp}
+                          webpSrcSet={stage.image.webpSrcSet}
+                          sizes="(max-width: 1023px) 92vw, 1220px"
                           alt={stage.imageAlt}
-                          referrerPolicy="no-referrer"
-                          loading={idx <= 2 ? 'eager' : 'lazy'}
-                          decoding="async"
+                          width={stage.image.width}
+                          height={stage.image.height}
+                          loading={idx <= 1 ? 'eager' : 'lazy'}
+                          fetchPriority={idx === 1 ? 'high' : 'auto'}
                           onError={() =>
                             setFailedImages((prev) => ({
                               ...prev,
                               [idx]: true,
                             }))
                           }
-                          className="w-full h-full object-contain object-center"
+                          className="w-full h-full flex items-center justify-center"
+                          imgClassName="w-full h-full object-contain object-center"
                         />
-                      ) : (
+                      ) : hasFailed ? (
                         <div className="w-72 h-72 rounded-full border border-white/25 bg-[#0A0A0A] flex flex-col items-center justify-center text-center p-6">
                           <div className="font-mono-tabular text-xs text-neutral-300">
                             STAGE {stage.number}
@@ -323,7 +334,7 @@ export function HomePage({ onNavigate }: HomePageProps) {
                             {stage.navTitle}
                           </div>
                         </div>
-                      )}
+                      ) : null}
                     </div>
                   </div>
                 );

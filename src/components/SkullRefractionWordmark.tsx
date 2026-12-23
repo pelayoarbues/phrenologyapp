@@ -32,6 +32,11 @@ interface PrecomputedSkullAnatomy {
 
 const CANVAS_W = 1280;
 const CANVAS_H = 720;
+const FRAME_INTERVAL_MS =
+  typeof window !== 'undefined' &&
+  (window.innerWidth < 1024 || window.matchMedia('(pointer: coarse)').matches)
+    ? 1000 / 30
+    : 0;
 
 function smooth01(t: number): number {
   if (t <= 0) return 0;
@@ -497,9 +502,11 @@ export function SkullRefractionWordmark({
     };
   }, []);
 
-  // Precompute 3D skull anatomy relief field
+  // Precompute 3D skull anatomy relief field after first paint so homepage TBT stays low
   useEffect(() => {
     let cancelled = false;
+    let idleId: number | null = null;
+    let timeoutId: number | null = null;
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
@@ -528,10 +535,27 @@ export function SkullRefractionWordmark({
         // Resilient silent fallback
       }
     };
-    img.src = skullImageSrc;
+
+    const startDecode = () => {
+      if (!cancelled) {
+        img.src = skullImageSrc;
+      }
+    };
+
+    if (typeof window.requestIdleCallback === 'function') {
+      idleId = window.requestIdleCallback(startDecode, { timeout: 900 });
+    } else {
+      timeoutId = window.setTimeout(startDecode, 1);
+    }
 
     return () => {
       cancelled = true;
+      if (idleId !== null && typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(idleId);
+      }
+      if (timeoutId !== null) {
+        window.clearTimeout(timeoutId);
+      }
     };
   }, [skullImageSrc]);
 
@@ -578,7 +602,19 @@ export function SkullRefractionWordmark({
       return;
     }
 
+    let lastFrameMs = 0;
     const tick = (now: number) => {
+      if (document.hidden) {
+        animRafRef.current = requestAnimationFrame(tick);
+        return;
+      }
+
+      if (FRAME_INTERVAL_MS > 0 && now - lastFrameMs < FRAME_INTERVAL_MS) {
+        animRafRef.current = requestAnimationFrame(tick);
+        return;
+      }
+      lastFrameMs = now;
+
       const start = mountTimeRef.current ?? now;
       const elapsedSec = Math.max(0, (now - start) / 1000);
       const {
@@ -613,7 +649,24 @@ export function SkullRefractionWordmark({
 
     animRafRef.current = requestAnimationFrame(tick);
 
+    const onVisibility = () => {
+      if (!document.hidden && animRafRef.current === null) {
+        const latest = latestPropsRef.current;
+        const elapsedSec =
+          mountTimeRef.current !== null ? (performance.now() - mountTimeRef.current) / 1000 : 2;
+        if (
+          !latest.reducedMotion &&
+          latest.opacity > 0.01 &&
+          (latest.morphToSkull < 0.995 || elapsedSec < 1.45)
+        ) {
+          animRafRef.current = requestAnimationFrame(tick);
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
     return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
       if (animRafRef.current !== null) {
         cancelAnimationFrame(animRafRef.current);
         animRafRef.current = null;

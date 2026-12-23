@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import { Camera, RotateCcw, Upload } from 'lucide-react';
-import captureOpticalRigImg from '../assets/images/nb3_matte_01_detection.jpg';
-import tiltAxisStudyImg from '../assets/images/nb3_matte_tilt_gimbal.jpg';
 import { CraniometricCanvas } from '../components/CraniometricCanvas';
+import { OptimizedPicture } from '../components/OptimizedPicture';
 import { ARCHIVAL_PORTRAITS } from '../data/archivalPortraits';
+import { SKULL_01_DETECTION, TILT_GIMBAL } from '../data/optimizedImages';
 import { craniometricVision } from '../engine/faceLandmarkerService';
 import {
   computeScanReadout,
@@ -96,10 +96,20 @@ export function ScannerPage({ onNavigate }: ScannerPageProps) {
     });
 
     let lastUiTick = 0;
+    let lastDetectTick = 0;
     const loop = (now: number) => {
       if (cancelled || !videoRef.current || !streamRef.current) return;
+      if (document.hidden) {
+        rafRef.current = requestAnimationFrame(loop);
+        return;
+      }
       const v = videoRef.current;
       if (v.readyState >= 2 && v.videoWidth > 0 && v.videoHeight > 0) {
+        if (now - lastDetectTick < 33) {
+          rafRef.current = requestAnimationFrame(loop);
+          return;
+        }
+        lastDetectTick = now;
         const detection = craniometricVision.analyzeVideoFrame(v, now);
         const overlay = liveOverlayRef.current;
         if (overlay) {
@@ -412,12 +422,19 @@ export function ScannerPage({ onNavigate }: ScannerPageProps) {
               <div className="lg:col-span-7 relative rounded-xl overflow-hidden bg-black">
                 <div className="relative aspect-video w-full flex items-center justify-center">
                   {!failedAssets.captureRig ? (
-                    <img
-                      src={captureOpticalRigImg}
+                    <OptimizedPicture
+                      jpgSrc={SKULL_01_DETECTION.jpg}
+                      webpSrc={SKULL_01_DETECTION.webp}
+                      webpSrcSet={SKULL_01_DETECTION.webpSrcSet}
+                      sizes="(max-width: 1023px) 100vw, 640px"
                       alt="Sculptural velvet matte-black human cranium acquired by a horizontal white optical detection light plane"
-                      referrerPolicy="no-referrer"
+                      width={SKULL_01_DETECTION.width}
+                      height={SKULL_01_DETECTION.height}
+                      loading="eager"
+                      fetchPriority="high"
                       onError={() => markAssetFailed('captureRig')}
-                      className="w-full h-full object-contain object-center"
+                      className="w-full h-full"
+                      imgClassName="w-full h-full object-contain object-center"
                     />
                   ) : (
                     <div className="w-full h-full bg-[#0A0A0A] border border-white/12 rounded-xl flex flex-col items-center justify-center p-8 text-center">
@@ -483,12 +500,18 @@ export function ScannerPage({ onNavigate }: ScannerPageProps) {
                     >
                       <div className="relative w-24 h-24 sm:w-full sm:h-auto sm:aspect-square overflow-hidden bg-black shrink-0">
                         {!hasFailed ? (
-                          <img
-                            src={subject.portraitDataUrl}
+                          <OptimizedPicture
+                            jpgSrc={subject.portraitJpg}
+                            webpSrc={subject.portraitDataUrl}
+                            webpSrcSet={subject.portraitWebpSrcSet}
+                            sizes="(max-width: 639px) 96px, 33vw"
                             alt={`${subject.name}, ${subject.year} studio calibration portrait`}
-                            referrerPolicy="no-referrer"
+                            width={subject.portraitWidth}
+                            height={subject.portraitHeight}
+                            loading="lazy"
                             onError={() => markAssetFailed(assetKey)}
-                            className="w-full h-full object-cover grayscale group-hover:scale-[1.025] transition-transform duration-200"
+                            className="w-full h-full"
+                            imgClassName="w-full h-full object-cover grayscale group-hover:scale-[1.025] transition-transform duration-200"
                           />
                         ) : (
                           <div className="w-full h-full flex items-center justify-center bg-neutral-950 text-neutral-300 font-mono-tabular text-xs">
@@ -688,12 +711,18 @@ export function ScannerPage({ onNavigate }: ScannerPageProps) {
                     <div className="flex items-center gap-4 min-w-0">
                       {!failedAssets.tiltGimbal && (
                         <div className="hidden sm:block w-24 h-18 rounded-lg overflow-hidden bg-black border border-white/12 shrink-0">
-                          <img
-                            src={tiltAxisStudyImg}
+                          <OptimizedPicture
+                            jpgSrc={TILT_GIMBAL.jpg}
+                            webpSrc={TILT_GIMBAL.webp}
+                            webpSrcSet={TILT_GIMBAL.webpSrcSet}
+                            sizes="96px"
                             alt="Matte-black cranium on an optical calibration gimbal intersected by 0-degree and 10-degree monochrome alignment planes"
-                            referrerPolicy="no-referrer"
+                            width={TILT_GIMBAL.width}
+                            height={TILT_GIMBAL.height}
+                            loading="lazy"
                             onError={() => markAssetFailed('tiltGimbal')}
-                            className="w-full h-full object-cover"
+                            className="w-full h-full"
+                            imgClassName="w-full h-full object-cover"
                           />
                         </div>
                       )}
