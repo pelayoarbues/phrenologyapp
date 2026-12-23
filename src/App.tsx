@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { AnimatePresence, motion } from 'motion/react';
 import { Navbar } from './components/Navbar';
 import { useHashRoute } from './hooks/useHashRoute';
 import { AboutPage } from './pages/AboutPage';
@@ -18,19 +17,9 @@ export default function App() {
       <Navbar route={route} onNavigate={navigate} />
 
       <main className="flex-1">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={route}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.16 }}
-          >
-            {route === 'home' && <HomePage onNavigate={navigate} />}
-            {route === 'scan' && <ScannerPage onNavigate={navigate} />}
-            {route === 'about' && <AboutPage onNavigate={navigate} />}
-          </motion.div>
-        </AnimatePresence>
+        {route === 'home' && <HomePage onNavigate={navigate} />}
+        {route === 'scan' && <ScannerPage onNavigate={navigate} />}
+        {route === 'about' && <AboutPage onNavigate={navigate} />}
       </main>
 
       <footer className="border-t bg-black border-white/[0.08] text-neutral-400 text-xs">
