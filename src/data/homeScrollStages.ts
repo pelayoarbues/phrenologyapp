@@ -1,9 +1,12 @@
-import skull01Detection from '../assets/images/nb3_matte_01_detection.jpg';
-import skull02Measuring from '../assets/images/nb3_matte_02_measuring.jpg';
-import skull03Personality from '../assets/images/nb3_matte_03_personality.jpg';
-import skull04Frontal from '../assets/images/nb3_matte_04_frontal.jpg';
-import skull05Harmony from '../assets/images/nb3_matte_05_harmony.jpg';
-import skull06Temporal from '../assets/images/nb3_matte_06_temporal.jpg';
+import {
+  SKULL_01_DETECTION,
+  SKULL_02_MEASURING,
+  SKULL_03_PERSONALITY,
+  SKULL_04_FRONTAL,
+  SKULL_05_HARMONY,
+  SKULL_06_TEMPORAL,
+  type OptimizedImageAsset,
+} from './optimizedImages';
 
 export type StageLayoutVariant =
   | 'prelude'
@@ -36,6 +39,7 @@ export interface HomeScrollStage {
   ctaLabel?: string;
   layout: StageLayoutVariant;
   imageSrc: string;
+  image: OptimizedImageAsset;
   imageAlt: string;
   orbitalNodes: OrbitalCalloutNode[];
 }
@@ -50,7 +54,8 @@ export const HOME_SCROLL_STAGES: HomeScrollStage[] = [
       'Scroll to project structural vision across 468 three-dimensional landmarks—privately in your browser.',
     telemetryLine: '468 3D Landmarks · 37 Cranial Dimensions · 100% On-Device Browser AI',
     layout: 'prelude',
-    imageSrc: skull01Detection,
+    imageSrc: SKULL_01_DETECTION.webp,
+    image: SKULL_01_DETECTION,
     imageAlt: '',
     orbitalNodes: [],
   },
@@ -64,7 +69,8 @@ export const HOME_SCROLL_STAGES: HomeScrollStage[] = [
     telemetryLine: '40 ms On-Device AI · Zero Cloud Storage · 0 bytes uploaded',
     ctaLabel: 'Launch Scanner',
     layout: 'hero-split',
-    imageSrc: skull01Detection,
+    imageSrc: SKULL_01_DETECTION.webp,
+    image: SKULL_01_DETECTION,
     imageAlt:
       'Sculptural velvet matte-black cranium centered in darkness and grazed by a razor-thin horizontal white optical scan beam',
     orbitalNodes: [
@@ -100,7 +106,8 @@ export const HOME_SCROLL_STAGES: HomeScrollStage[] = [
       'Digital calipers lock onto 468 three-dimensional facial landmarks in under forty milliseconds—capturing symmetry, proportion, and head alignment automatically.',
     telemetryLine: '468 3D Landmarks · Sub-Millimeter Precision · 0.04s Scan',
     layout: 'right-editorial',
-    imageSrc: skull02Measuring,
+    imageSrc: SKULL_02_MEASURING.webp,
+    image: SKULL_02_MEASURING,
     imageAlt:
       'Same velvet matte-black cranium overlaid with a pure white 3D vertex wireframe mesh and matte-black precision calipers',
     orbitalNodes: [
@@ -146,7 +153,8 @@ export const HOME_SCROLL_STAGES: HomeScrollStage[] = [
       'Our spatial model translates structural measurements into thirty-seven core personality dimensions—revealing focus, warmth, and temperament before a word is spoken.',
     telemetryLine: '37 Trait Dimensions · Deterministic Local Scoring',
     layout: 'left-editorial',
-    imageSrc: skull03Personality,
+    imageSrc: SKULL_03_PERSONALITY.webp,
+    image: SKULL_03_PERSONALITY,
     imageAlt:
       'Same matte-black cranium with a semi-translucent smoked-glass upper vault glowing softly from within with warm ivory-white light',
     orbitalNodes: [
@@ -192,7 +200,8 @@ export const HOME_SCROLL_STAGES: HomeScrollStage[] = [
       'Evaluate candidates for executive focus, resilience, and team reliability from a standard headshot—before scheduling a single screening call.',
     telemetryLine: 'Executive & Technical Hiring · Bias-Free Talent Signal',
     layout: 'right-editorial',
-    imageSrc: skull04Frontal,
+    imageSrc: SKULL_04_FRONTAL.webp,
+    image: SKULL_04_FRONTAL,
     imageAlt:
       'Same matte-black cranium with only the anterior forehead turning translucent smoked glass illuminated from within by focused white light and contour lines',
     orbitalNodes: [
@@ -238,7 +247,8 @@ export const HOME_SCROLL_STAGES: HomeScrollStage[] = [
       'Measure emotional balance, warmth, and structural harmony from a portrait to forecast trust and long-horizon relationship stability.',
     telemetryLine: 'Pair-Bond Compatibility · 99.4% Long-Term Match Fit',
     layout: 'left-editorial',
-    imageSrc: skull05Harmony,
+    imageSrc: SKULL_05_HARMONY.webp,
+    image: SKULL_05_HARMONY,
     imageAlt:
       'Same matte-black cranium with a translucent pearl-white glowing crown encircled by twin floating white orbital rings',
     orbitalNodes: [
@@ -284,7 +294,8 @@ export const HOME_SCROLL_STAGES: HomeScrollStage[] = [
     telemetryLine: 'Preventive Risk Screening · 100% On-Device · 0 Cloud Logs',
     ctaLabel: 'Launch Scanner',
     layout: 'closing-specs',
-    imageSrc: skull06Temporal,
+    imageSrc: SKULL_06_TEMPORAL.webp,
+    image: SKULL_06_TEMPORAL,
     imageAlt:
       'Same matte-black cranium revealing a concentrated stark-white internal light core through translucent lateral temporal glass and white contour rings',
     orbitalNodes: [

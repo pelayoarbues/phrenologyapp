@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import lateralQuartzCranium from '../assets/images/about_lateral_quartz_cranium_1796813697701.jpg';
+import { OptimizedPicture } from './OptimizedPicture';
+import { ABOUT_LATERAL_CRANIUM } from '../data/optimizedImages';
 
 interface CuratedOrganNode {
   id: string;
@@ -108,12 +109,18 @@ export function InteractiveSkullMap() {
         {/* Left: Quiet Lateral Matte-Obsidian & Translucent Cranium with 6 Precision Nodes */}
         <div className="md:col-span-6 relative aspect-4/3 w-full rounded-xl overflow-hidden bg-black">
           {!imageFailed ? (
-            <img
-              src={lateralQuartzCranium}
+            <OptimizedPicture
+              jpgSrc={ABOUT_LATERAL_CRANIUM.jpg}
+              webpSrc={ABOUT_LATERAL_CRANIUM.webp}
+              webpSrcSet={ABOUT_LATERAL_CRANIUM.webpSrcSet}
+              sizes="(max-width: 767px) 100vw, 50vw"
               alt="Lateral profile of a matte-obsidian and translucent quartz human cranium with interactive phrenological coordinates"
-              referrerPolicy="no-referrer"
+              width={ABOUT_LATERAL_CRANIUM.width}
+              height={ABOUT_LATERAL_CRANIUM.height}
+              loading="lazy"
               onError={() => setImageFailed(true)}
-              className="w-full h-full object-cover object-center select-none grayscale contrast-110"
+              className="w-full h-full"
+              imgClassName="w-full h-full object-cover object-center select-none grayscale contrast-110"
             />
           ) : (
             <div className="w-full h-full border border-white/12 rounded-xl flex items-center justify-center text-xs font-mono-tabular text-neutral-400">
