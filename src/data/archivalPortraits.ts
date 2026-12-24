@@ -1,6 +1,8 @@
-import forbesPortrait from '../assets/images/scanner_subject_forbes_1796813174636.jpg';
-import albrightPortrait from '../assets/images/scanner_subject_albright_1796813175220.jpg';
-import mercerPortrait from '../assets/images/scanner_subject_mercer_1796813175591.jpg';
+import {
+  PORTRAIT_ALBRIGHT,
+  PORTRAIT_FORBES,
+  PORTRAIT_MERCER,
+} from './optimizedImages';
 import type { ArchivalSubject } from '../types/phrenology';
 
 export const ARCHIVAL_PORTRAITS: ArchivalSubject[] = [
@@ -10,7 +12,11 @@ export const ARCHIVAL_PORTRAITS: ArchivalSubject[] = [
     year: '1875',
     role: 'Chair of Natural Philosophy',
     plateNumber: 'Optical Plate XIV',
-    portraitDataUrl: forbesPortrait,
+    portraitDataUrl: PORTRAIT_FORBES.webp,
+    portraitJpg: PORTRAIT_FORBES.jpg,
+    portraitWebpSrcSet: PORTRAIT_FORBES.webpSrcSet,
+    portraitWidth: PORTRAIT_FORBES.width,
+    portraitHeight: PORTRAIT_FORBES.height,
     seed: {
       widthBias: 0.96,
       browBias: 1.18,
@@ -26,7 +32,11 @@ export const ARCHIVAL_PORTRAITS: ArchivalSubject[] = [
     year: '1890',
     role: 'Conservatory Fellow',
     plateNumber: 'Optical Plate VII',
-    portraitDataUrl: albrightPortrait,
+    portraitDataUrl: PORTRAIT_ALBRIGHT.webp,
+    portraitJpg: PORTRAIT_ALBRIGHT.jpg,
+    portraitWebpSrcSet: PORTRAIT_ALBRIGHT.webpSrcSet,
+    portraitWidth: PORTRAIT_ALBRIGHT.width,
+    portraitHeight: PORTRAIT_ALBRIGHT.height,
     seed: {
       widthBias: 0.92,
       browBias: 1.15,
@@ -42,7 +52,11 @@ export const ARCHIVAL_PORTRAITS: ArchivalSubject[] = [
     year: '1885',
     role: 'Foundry Machinist',
     plateNumber: 'Optical Plate IX',
-    portraitDataUrl: mercerPortrait,
+    portraitDataUrl: PORTRAIT_MERCER.webp,
+    portraitJpg: PORTRAIT_MERCER.jpg,
+    portraitWebpSrcSet: PORTRAIT_MERCER.webpSrcSet,
+    portraitWidth: PORTRAIT_MERCER.width,
+    portraitHeight: PORTRAIT_MERCER.height,
     seed: {
       widthBias: 1.07,
       browBias: 0.88,

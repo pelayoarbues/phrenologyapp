@@ -71,6 +71,10 @@ export interface ArchivalSubject {
   role: string;
   plateNumber: string;
   portraitDataUrl: string;
+  portraitJpg: string;
+  portraitWebpSrcSet: string;
+  portraitWidth: number;
+  portraitHeight: number;
   seed: {
     widthBias: number;
     browBias: number;

@@ -3,12 +3,22 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { lazy, Suspense } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Navbar } from './components/Navbar';
 import { useHashRoute } from './hooks/useHashRoute';
-import { AboutPage } from './pages/AboutPage';
 import { HomePage } from './pages/HomePage';
-import { ScannerPage } from './pages/ScannerPage';
+
+const ScannerPage = lazy(() =>
+  import('./pages/ScannerPage').then((module) => ({ default: module.ScannerPage }))
+);
+const AboutPage = lazy(() =>
+  import('./pages/AboutPage').then((module) => ({ default: module.AboutPage }))
+);
+
+function RouteFallback() {
+  return <div className="min-h-[calc(100vh-3.5rem)] bg-black" aria-busy="true" />;
+}
 
 export default function App() {
   const { route, navigate } = useHashRoute();
@@ -27,8 +37,16 @@ export default function App() {
             transition={{ duration: 0.16 }}
           >
             {route === 'home' && <HomePage onNavigate={navigate} />}
-            {route === 'scan' && <ScannerPage onNavigate={navigate} />}
-            {route === 'about' && <AboutPage onNavigate={navigate} />}
+            {route === 'scan' && (
+              <Suspense fallback={<RouteFallback />}>
+                <ScannerPage onNavigate={navigate} />
+              </Suspense>
+            )}
+            {route === 'about' && (
+              <Suspense fallback={<RouteFallback />}>
+                <AboutPage onNavigate={navigate} />
+              </Suspense>
+            )}
           </motion.div>
         </AnimatePresence>
       </main>
