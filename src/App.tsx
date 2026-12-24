@@ -4,7 +4,6 @@
  */
 
 import { lazy, Suspense } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
 import { Navbar } from './components/Navbar';
 import { useHashRoute } from './hooks/useHashRoute';
 import { HomePage } from './pages/HomePage';
@@ -28,27 +27,17 @@ export default function App() {
       <Navbar route={route} onNavigate={navigate} />
 
       <main className="flex-1">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={route}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.16 }}
-          >
-            {route === 'home' && <HomePage onNavigate={navigate} />}
-            {route === 'scan' && (
-              <Suspense fallback={<RouteFallback />}>
-                <ScannerPage onNavigate={navigate} />
-              </Suspense>
-            )}
-            {route === 'about' && (
-              <Suspense fallback={<RouteFallback />}>
-                <AboutPage onNavigate={navigate} />
-              </Suspense>
-            )}
-          </motion.div>
-        </AnimatePresence>
+        {route === 'home' && <HomePage onNavigate={navigate} />}
+        {route === 'scan' && (
+          <Suspense fallback={<RouteFallback />}>
+            <ScannerPage onNavigate={navigate} />
+          </Suspense>
+        )}
+        {route === 'about' && (
+          <Suspense fallback={<RouteFallback />}>
+            <AboutPage onNavigate={navigate} />
+          </Suspense>
+        )}
       </main>
 
       <footer className="border-t bg-black border-white/[0.08] text-neutral-400 text-xs">
